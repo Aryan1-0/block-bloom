@@ -85,6 +85,18 @@ export function drawCoin(g, x, y, s, spin = 1) {
   g.drawImage(spr, x - w / 2, y - s / 2, w, s);
 }
 
+// soft round glow behind a flying coin/gem, drawn once and reused (a radial gradient per frame is costly on phones)
+const glowCache = new Map();
+function glowSprite(rgb) {
+  let c = glowCache.get(rgb); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, `rgba(${rgb},0.8)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); glowCache.set(rgb, c); return c;
+}
+const easeInOut = (t) => (1 - Math.cos(Math.PI * t)) / 2;
+const FLY = 0.62; // seconds for a coin/gem to travel to the counter
+
 export class FX {
   constructor(canvas, font) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.font = font;
@@ -263,23 +275,25 @@ export class FX {
         m.x += m.vx * dt; m.y += m.vy * dt;
         const s = m.size * easeOutBack(Math.min(1, m.t / 0.25));
         g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5;
-        const gr = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, s); gr.addColorStop(0, m.kind === 'coin' ? 'rgba(255,210,60,0.8)' : 'rgba(120,230,255,0.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = gr; g.fillRect(m.x - s, m.y - s, s * 2, s * 2); g.restore();
+        g.drawImage(glowSprite(m.kind === 'coin' ? '255,210,60' : '120,230,255'), m.x - s, m.y - s, s * 2, s * 2); g.restore();
         if (m.kind === 'coin') drawCoin(g, m.x, m.y, s, Math.cos(m.t * 9 + m.rot * 5));
         else drawGem(g, m.x, m.y, s, Math.sin(m.t * 6 + m.rot) * 0.25);
         if (m.t > 0.5) { m.phase = 1; m.t0 = m.t; m.sx = m.x; m.sy = m.y; }
         return true;
       }
-      const k = Math.min(1, (m.t - m.t0) / 0.45), e = easeIn(k);
+      // smooth curved path (eases in and out, so no big jumps between frames even at low frame rates)
+      const k = Math.min(1, (m.t - m.t0) / FLY);
       const cx = m.sx + (m.x1 - m.sx) * 0.2, cy = Math.min(m.sy, m.y1) - 60;
-      const x = (1 - e) * (1 - e) * m.sx + 2 * (1 - e) * e * cx + e * e * m.x1;
-      const y = (1 - e) * (1 - e) * m.sy + 2 * (1 - e) * e * cy + e * e * m.y1;
-      m.trail.push([x, y]); if (m.trail.length > 10) m.trail.shift();
+      const at = (kk) => { const e = easeInOut(Math.max(0, kk)), u = 1 - e; return [u * u * m.sx + 2 * u * e * cx + e * e * m.x1, u * u * m.sy + 2 * u * e * cy + e * e * m.y1]; };
+      const [x, y] = at(k), e = easeInOut(k);
+      // the trail follows the same curve a little behind (computed, not frame history, so it never turns into long straight streaks)
+      const segs = this.lite ? 3 : 6;
       g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
-      for (let i = 1; i < m.trail.length; i++) {
-        const q = i / m.trail.length;
-        g.strokeStyle = m.kind === 'coin' ? `rgba(255,200,60,${q * 0.7})` : `rgba(140,235,255,${q * 0.7})`; g.lineWidth = m.size * 0.45 * q;
-        g.beginPath(); g.moveTo(m.trail[i - 1][0], m.trail[i - 1][1]); g.lineTo(m.trail[i][0], m.trail[i][1]); g.stroke();
+      let prev = [x, y];
+      for (let i = 1; i <= segs; i++) {
+        const pt = at(k - i * 0.035), q = 1 - i / (segs + 1);
+        g.strokeStyle = m.kind === 'coin' ? `rgba(255,200,60,${q * 0.6})` : `rgba(140,235,255,${q * 0.6})`; g.lineWidth = m.size * 0.42 * q;
+        g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(pt[0], pt[1]); g.stroke(); prev = pt;
       }
       g.restore();
       if (m.kind === 'coin') drawCoin(g, x, y, m.size * (1 - 0.35 * e), Math.cos(m.t * 12));

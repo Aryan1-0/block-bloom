@@ -689,7 +689,7 @@ function walletIcon(kind) { return $(shopOpen() ? (kind === 'coins' ? 'shop-coin
 function walletFly(kind, srcs, amount, delay = 0, size = 26) {
   const target = walletIcon(kind).getBoundingClientRect();
   const tx = target.left + target.width / 2, ty = target.top + target.height / 2;
-  const count = Math.max(1, Math.min(amount, kind === 'coins' ? 10 : 12));
+  const count = Math.max(1, Math.min(amount, lite ? 5 : kind === 'coins' ? 8 : 10));
   const share = Math.floor(amount / count);
   let left = amount;
   for (let i = 0; i < count; i++) {
@@ -699,7 +699,7 @@ function walletFly(kind, srcs, amount, delay = 0, size = 26) {
       delay: delay + i * 0.06, size, kind: kind === 'coins' ? 'coin' : 'gem',
       onArrive: () => {
         if (kind === 'coins') pendingCoins = Math.max(0, pendingCoins - add); else pendingGems = Math.max(0, pendingGems - add);
-        bumpWallet(kind); sfx.coin();
+        bumpSoon(kind); sfx.coin();
         if (i === 0) walletPlus(kind, amount);
       },
     });
@@ -711,6 +711,9 @@ function walletPlus(kind, n) {
   (shopOpen() ? walletIcon(kind).parentElement : $(kind === 'coins' ? 'coin-pill' : 'gem-pill')).appendChild(el);
   setTimeout(() => el.remove(), 950);
 }
+// many coins land within a few frames: bounce the counter at most every 120ms (each bounce forces a layout)
+const lastBump = {};
+function bumpSoon(kind) { const t = now(); if (t - (lastBump[kind] || 0) < 120) return; lastBump[kind] = t; bumpWallet(kind); }
 function bumpWallet(kind) {
   const el = shopOpen() ? walletIcon(kind).parentElement : $(kind === 'coins' ? 'coin-pill' : 'gem-pill');
   el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
@@ -947,9 +950,11 @@ canvas.addEventListener('pointerup', (e) => { endAim(e); endDrag(e); });
 canvas.addEventListener('pointercancel', (e) => { endAim(e); endDrag(e); });
 canvas.addEventListener('pointerleave', () => { hover = null; });
 function pt(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
-function dragOrigin(d) {
+// touch: the piece floats well above the finger so it stays visible (lift eases in when picked up)
+const LIFT = 2.3;
+function dragOrigin(d, k = 1) {
   const s = shapeOf(d.piece), c = L.cell;
-  return { x: d.px - s.cols * c / 2, y: d.touch ? d.py - s.rows * c - c * 1.1 : d.py - s.rows * c / 2 };
+  return { x: d.px - s.cols * c / 2, y: d.touch ? d.py - s.rows * c - c * LIFT * k : d.py - s.rows * c / 2 };
 }
 function computeSnap() {
   const s = shapeOf(drag.piece);
@@ -1053,8 +1058,8 @@ function frame() {
 // switch to lighter rendering if the phone keeps missing frames (and back if it has headroom)
 function watchSpeed(ms) {
   if (document.hidden || ms > 250) return;          // tab in background or a hiccup
-  if (ms > 24) { slowFrames++; fastFrames = 0; } else if (ms < 14) { fastFrames++; slowFrames = Math.max(0, slowFrames - 1); }
-  if (!lite && slowFrames > 45) { lite = true; slowFrames = 0; fx.setLite(true); layout(); }
+  if (ms > 20) { slowFrames++; fastFrames = 0; } else if (ms < 14) { fastFrames++; slowFrames = Math.max(0, slowFrames - 1); }
+  if (!lite && slowFrames > 40) { lite = true; slowFrames = 0; fx.setLite(true); layout(); }
 }
 // the board frame, wells and empty slots never change between frames: draw them once
 function boardLayer(heat) {
@@ -1231,9 +1236,9 @@ function render(t, dt) {
   }
 
   if (drag) {
-    const k = clamp01((t - drag.t0) / 110);
+    const k = clamp01((t - drag.t0) / 130);
     const c = L.tCell + (cell - L.tCell) * easeOut(k);
-    const s = shapeOf(drag.piece), o = dragOrigin(drag);
+    const s = shapeOf(drag.piece), o = dragOrigin(drag, easeOutBack(k));
     const cx = o.x + s.cols * cell / 2, cy = o.y + s.rows * cell / 2;
     if (lite) drawPiece(drag.piece, cx - s.cols * c / 2, cy - s.rows * c / 2 + 8, c, 0.3, UI.dead);
     else { g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 18; g.shadowOffsetY = 10; }
