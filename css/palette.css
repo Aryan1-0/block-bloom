@@ -1,0 +1,61 @@
+/* ==========================================================
+   Block Bloom — Color palette & design tokens
+   Art direction: dark indigo night background, deep navy board,
+   saturated jewel blocks, chunky cartoon UI with dark outlines.
+   Block colors are mirrored in js/palette.js for the canvas.
+   ========================================================== */
+:root {
+  /* World */
+  --bg-top:        #2B3184;
+  --bg-bottom:     #141843;
+  --bg-glow:       #4A55D8;
+
+  /* Ink — the dark outline used on every UI element */
+  --ink:           #0B1A6B;
+  --ink-soft:      #142A8C;
+
+  /* Board */
+  --board:         #0B1550;
+  --board-rim:     #2A4BD6;
+  --cell-empty:    #14216B;
+
+  /* Text */
+  --text:          #FFFFFF;
+  --text-soft:     #CFDBFF;
+  --text-dim:      #8EA4F0;
+
+  /* Accents */
+  --gold:          #FFC800;
+  --gold-dark:     #C98A00;
+  --gem:           #38C2FF;
+  --gem-dark:      #0A72B8;
+  --success:       #14D35E;
+  --danger:        #FF2D55;
+
+  /* Panels & buttons */
+  --panel:         #2350E0;
+  --panel-top:     #3D6BFF;
+  --btn:           #2F5BFF;
+  --btn-dark:      #1430C4;
+  --btn-play:      #14D35E;
+  --btn-play-dark: #008F3A;
+  --btn-gold:      #FFC800;
+  --btn-gold-dark: #C98A00;
+
+  /* Blocks: base / light (bevel top) / dark (bevel bottom) / edge (outline) */
+  --blk-red:    #FF2D55;  --blk-red-l:    #FF8FA6;  --blk-red-d:    #B0002C;  --blk-red-e:    #5C0018;
+  --blk-orange: #FF7A00;  --blk-orange-l: #FFBE6B;  --blk-orange-d: #C24A00;  --blk-orange-e: #5E2400;
+  --blk-yellow: #FFC800;  --blk-yellow-l: #FFF07A;  --blk-yellow-d: #D18A00;  --blk-yellow-e: #5E3B00;
+  --blk-green:  #14D35E;  --blk-green-l:  #8CFFB4;  --blk-green-d:  #008F3A;  --blk-green-e:  #00431B;
+  --blk-sky:    #00B4FF;  --blk-sky-l:    #8CE4FF;  --blk-sky-d:    #0070C9;  --blk-sky-e:    #00335E;
+  --blk-blue:   #2F5BFF;  --blk-blue-l:   #9DB2FF;  --blk-blue-d:   #1430C4;  --blk-blue-e:   #0A165E;
+  --blk-purple: #A63BFF;  --blk-purple-l: #D9A6FF;  --blk-purple-d: #6A12C9;  --blk-purple-e: #31085E;
+
+  /* Type: Lilita One for numbers & titles, Nunito Black for text */
+  --font-display: "Lilita One", "Arial Rounded MT Bold", "Segoe UI Black", system-ui, sans-serif;
+  --font: "Nunito", "Segoe UI", system-ui, sans-serif;
+  /* 8-direction text outline in ink */
+  --outline: 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 2px 0 0 var(--ink), -2px 0 0 var(--ink),
+             2px 2px 0 var(--ink), -2px 2px 0 var(--ink), 2px -2px 0 var(--ink), -2px -2px 0 var(--ink),
+             0 5px 0 var(--ink);
+}

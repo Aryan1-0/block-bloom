@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block Bloom — theme samples</title>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+  body { margin: 0; background: linear-gradient(180deg, #2B3184, #141843) fixed; color: #fff; font: 800 15px Nunito, system-ui, sans-serif; }
+  h1 { font: 34px "Lilita One", sans-serif; text-align: center; margin: 22px 0 4px; text-shadow: 0 3px 0 #0B1A6B; }
+  .sub { text-align: center; opacity: .8; margin: 0 0 18px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 18px; padding: 0 18px 30px; max-width: 1500px; margin: 0 auto; }
+  .card { background: rgba(11,26,107,.55); border: 3px solid #0B1A6B; border-radius: 22px; padding: 14px; box-shadow: 0 6px 0 #0B1A6B; }
+  .card h2 { font: 26px "Lilita One", sans-serif; margin: 0; text-shadow: 0 2px 0 #0B1A6B; display: flex; align-items: center; gap: 8px; }
+  .card h2 small { font: 800 12px Nunito; background: #FFC800; color: #0B1A6B; border-radius: 99px; padding: 2px 8px; text-shadow: none; }
+  .card h2 small.new { background: #14D35E; color: #fff; }
+  .card p { margin: 2px 0 10px; opacity: .8; font-size: 13px; }
+  canvas { display: block; margin: 0 auto; max-width: 100%; height: auto !important; }
+  .lbl { font-size: 11px; opacity: .6; text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 4px; text-align: center; }
+</style>
+</head>
+<body>
+<h1>Theme samples</h1>
+<p class="sub">Top row: the 7 block colors up close. Below: the same skin at real in-game size on its own board.</p>
+<div class="grid" id="grid"></div>
+<script>
+// ---------- color helpers ----------
+const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const hex = (r, g, b) => '#' + [r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
+const mix = (a, b, t) => { const A = rgb(a), B = rgb(b); return hex(A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, A[2] + (B[2] - A[2]) * t); };
+const L = (h, t) => mix(h, '#ffffff', t), D = (h, t) => mix(h, '#000000', t);
+const A = (h, a) => { const [r, g, b] = rgb(h); return `rgba(${r},${g},${b},${a})`; };
+const rr = (g, x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+const circ = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); };
+const lin = (g, x0, y0, x1, y1, stops) => { const gr = g.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => gr.addColorStop(o, c)); return gr; };
+const rad = (g, x0, y0, r0, x1, y1, r1, stops) => { const gr = g.createRadialGradient(x0, y0, r0, x1, y1, r1); stops.forEach(([o, c]) => gr.addColorStop(o, c)); return gr; };
+
+// ---------- skins: draw(g, x, y, s, i, c) ----------
+const THEMES = [
+{
+  name: 'Jelly', tag: 'requested', desc: 'Wobbly see-through gelatin cubes with a wet shine.',
+  colors: ['#FF3B5C', '#FF8A1F', '#FFC928', '#2ED66B', '#2EC7FF', '#4A6BFF', '#B04BFF'],
+  board: { bg: '#3B2A7A', cell: '#4A3A94' },
+  draw(g, x, y, s, i, c) {
+    const r = s * 0.26;
+    rr(g, x + s * .05, y + s * .1, s * .9, s * .88, r); g.fillStyle = A(D(c, .6), .55); g.fill();
+    rr(g, x + s * .04, y + s * .03, s * .92, s * .9, r);
+    g.fillStyle = lin(g, 0, y, 0, y + s, [[0, L(c, .3)], [.55, c], [1, D(c, .3)]]); g.fill();
+    g.strokeStyle = D(c, .45); g.lineWidth = s * .035; g.stroke();
+    // glow from inside, low in the body (light passing through)
+    rr(g, x + s * .14, y + s * .3, s * .72, s * .55, r * .8);
+    g.fillStyle = rad(g, x + s * .5, y + s * .78, 0, x + s * .5, y + s * .7, s * .42, [[0, A(L(c, .55), .75)], [1, A(c, 0)]]); g.fill();
+    rr(g, x + s * .11, y + s * .1, s * .78, s * .74, r * .75); g.strokeStyle = 'rgba(255,255,255,.28)'; g.lineWidth = s * .03; g.stroke();
+    g.save(); g.translate(x + s * .33, y + s * .25); g.rotate(-.45);
+    g.beginPath(); g.ellipse(0, 0, s * .17, s * .075, 0, 0, Math.PI * 2); g.fillStyle = 'rgba(255,255,255,.88)'; g.fill(); g.restore();
+    circ(g, x + s * .6, y + s * .19, s * .04); g.fillStyle = 'rgba(255,255,255,.75)'; g.fill();
+    g.beginPath(); g.arc(x + s * .5, y + s * .48, s * .34, .25, 1.0); g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = s * .035; g.lineCap = 'round'; g.stroke();
+  },
+},
+{
+  name: 'Fruit', tag: 'requested', desc: 'Juicy fruit on soft colored tiles. Light, fresh board.',
+  colors: ['#FF4D5E', '#FF9A2E', '#FFD43B', '#6BCB3B', '#5FC8FF', '#5A6CF0', '#A35BE8'],
+  board: { bg: '#F4E3C8', cell: '#E6CDA8', light: true },
+  draw(g, x, y, s, i, c) {
+    rr(g, x + s * .03, y + s * .06, s * .94, s * .92, s * .22); g.fillStyle = D(c, .25); g.fill();
+    rr(g, x + s * .03, y + s * .02, s * .94, s * .9, s * .22);
+    g.fillStyle = lin(g, 0, y, 0, y + s, [[0, L(c, .62)], [1, L(c, .38)]]); g.fill();
+    g.strokeStyle = L(c, .75); g.lineWidth = s * .03; g.stroke();
+    const cx = x + s / 2, cy = y + s * .47, R = s * .3;
+    const slice = (rind, pith, flesh, n) => {
+      circ(g, cx, cy, R); g.fillStyle = rind; g.fill();
+      circ(g, cx, cy, R * .86); g.fillStyle = pith; g.fill();
+      for (let k = 0; k < n; k++) {
+        const a0 = k / n * Math.PI * 2 + .09, a1 = (k + 1) / n * Math.PI * 2 - .09;
+        g.beginPath(); g.moveTo(cx + Math.cos((a0 + a1) / 2) * R * .1, cy + Math.sin((a0 + a1) / 2) * R * .1);
+        g.arc(cx, cy, R * .78, a0, a1); g.closePath(); g.fillStyle = flesh; g.fill();
+      }
+      circ(g, cx, cy, R * .1); g.fillStyle = pith; g.fill();
+    };
+    if (i === 0) { // strawberry
+      g.beginPath(); g.moveTo(cx, cy + R * 1.05);
+      g.bezierCurveTo(cx - R * 1.25, cy + R * .2, cx - R * 1.05, cy - R * .85, cx, cy - R * .6);
+      g.bezierCurveTo(cx + R * 1.05, cy - R * .85, cx + R * 1.25, cy + R * .2, cx, cy + R * 1.05);
+      g.fillStyle = rad(g, cx - R * .3, cy - R * .3, 0, cx, cy, R * 1.2, [[0, '#FF7A85'], [1, '#D61F3A']]); g.fill();
+      g.fillStyle = '#FFE07A';
+      for (const [u, v] of [[-.45, -.15], [0, -.25], [.45, -.15], [-.25, .25], [.25, .25], [0, .65], [-.55, .25], [.55, .25]]) { g.beginPath(); g.ellipse(cx + u * R, cy + v * R, R * .06, R * .1, 0, 0, 7); g.fill(); }
+      g.fillStyle = '#2FA84A';
+      for (let k = 0; k < 5; k++) { g.save(); g.translate(cx, cy - R * .6); g.rotate(-Math.PI / 2 + (k - 2) * .55); g.beginPath(); g.ellipse(R * .3, 0, R * .32, R * .12, 0, 0, 7); g.fill(); g.restore(); }
+    } else if (i === 1) slice('#F07800', '#FFF1D6', '#FFA42B', 8);
+    else if (i === 2) slice('#E9B800', '#FFFBE0', '#FFE14D', 8);
+    else if (i === 3) { // kiwi
+      circ(g, cx, cy, R); g.fillStyle = '#7A5A2E'; g.fill();
+      circ(g, cx, cy, R * .88); g.fillStyle = rad(g, cx, cy, 0, cx, cy, R * .88, [[0, '#E9FFB0'], [.35, '#B8E65A'], [1, '#6DBE2A']]); g.fill();
+      g.fillStyle = '#2A1E10';
+      for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; g.save(); g.translate(cx + Math.cos(a) * R * .48, cy + Math.sin(a) * R * .48); g.rotate(a); g.beginPath(); g.ellipse(0, 0, R * .1, R * .045, 0, 0, 7); g.fill(); g.restore(); }
+    } else if (i === 4 || i === 5) { // blueberries / plum
+      const balls = i === 4 ? [[-.42, .2, .52], [.42, .2, .52], [0, -.35, .52]] : [[0, .05, .95]];
+      for (const [u, v, k] of balls) {
+        const bx = cx + u * R, by = cy + v * R, br = R * k;
+        circ(g, bx, by, br); g.fillStyle = rad(g, bx - br * .35, by - br * .4, 0, bx, by, br, [[0, i === 4 ? '#8FA8FF' : '#8C7CFF'], [1, i === 4 ? '#2F3FB8' : '#2B1E8C']]); g.fill();
+        circ(g, bx - br * .35, by - br * .4, br * .18); g.fillStyle = 'rgba(255,255,255,.7)'; g.fill();
+        if (i === 4) { g.strokeStyle = '#1C2470'; g.lineWidth = s * .025; g.beginPath(); for (let q = 0; q < 5; q++) { const a = q / 5 * 6.283; g.moveTo(bx, by + br * .1); g.lineTo(bx + Math.cos(a) * br * .22, by + br * .1 + Math.sin(a) * br * .22); } g.stroke(); }
+      }
+      if (i === 5) { g.fillStyle = '#3BB54A'; g.beginPath(); g.ellipse(cx + R * .35, cy - R * .9, R * .35, R * .14, -.5, 0, 7); g.fill(); g.strokeStyle = '#6B4A2A'; g.lineWidth = s * .03; g.beginPath(); g.moveTo(cx, cy - R * .85); g.lineTo(cx + R * .05, cy - R * 1.15); g.stroke(); }
+    } else { // grapes
+      const pts = [[-.5, -.45], [0, -.45], [.5, -.45], [-.25, 0], [.25, 0], [0, .45]];
+      for (const [u, v] of pts) { const bx = cx + u * R, by = cy + v * R + R * .15, br = R * .3; circ(g, bx, by, br); g.fillStyle = rad(g, bx - br * .3, by - br * .3, 0, bx, by, br, [[0, '#D9A6FF'], [1, '#6A22B8']]); g.fill(); }
+      g.fillStyle = '#3BB54A'; g.beginPath(); g.ellipse(cx + R * .3, cy - R * .78, R * .38, R * .15, -.4, 0, 7); g.fill();
+    }
+  },
+},
+{
+  name: 'Bricks', tag: 'requested', desc: 'Toy building bricks: glossy plastic, big round studs, and each piece joins into one solid brick.',
+  colors: ['#E3000B', '#FF8200', '#FFCD03', '#00A83E', '#00A3DA', '#0057A8', '#8F3FB3'],
+  board: { bg: '#1F2350', cell: '#2B3068' },
+  merge: true,
+  draw(g, x, y, s, i, c, nb = {}) {
+    const gap = s * .03, R = s * .12;
+    // body reaches into same-piece neighbours so a piece reads as one brick
+    const x0 = x + (nb.l ? 0 : gap), y0 = y + (nb.u ? 0 : gap), x1 = x + s - (nb.r ? 0 : gap), y1 = y + s - (nb.d ? 0 : gap);
+    const rad = [nb.u || nb.l ? 0 : R, nb.u || nb.r ? 0 : R, nb.d || nb.r ? 0 : R, nb.d || nb.l ? 0 : R];
+    const side = s * .1;  // visible brick height on the bottom edge
+    g.beginPath(); g.roundRect(x0, y0, x1 - x0, y1 - y0, rad); g.fillStyle = D(c, .38); g.fill();
+    g.beginPath(); g.roundRect(x0, y0, x1 - x0, y1 - y0 - (nb.d ? 0 : side), rad);
+    g.fillStyle = lin(g, 0, y, 0, y + s, [[0, L(c, .1)], [1, D(c, .04)]]); g.fill();
+    // top edge catches the light
+    if (!nb.u) { g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(x0 + (nb.l ? 0 : R * .6), y0 + s * .012, (x1 - x0) - (nb.l ? 0 : R * .6) - (nb.r ? 0 : R * .6), s * .028); }
+    if (!nb.l) { g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x0 + s * .012, y0 + (nb.u ? 0 : R * .6), s * .025, (y1 - y0) - side - (nb.u ? 0 : R * .6)); }
+    // one big stud per cell: cast shadow, cylinder wall, lit top, rim highlight
+    const cx = x + s / 2, cy = y + s * .45, sr = s * .27;
+    g.beginPath(); g.ellipse(cx + s * .05, cy + s * .08, sr * 1.02, sr * .98, 0, 0, 7); g.fillStyle = A(D(c, .55), .55); g.fill();
+    circ(g, cx, cy + s * .055, sr); g.fillStyle = D(c, .28); g.fill();
+    g.fillRect(cx - sr, cy, sr * 2, s * .055);
+    circ(g, cx, cy, sr); g.fillStyle = lin(g, cx - sr, cy - sr, cx + sr, cy + sr, [[0, L(c, .22)], [.6, c], [1, D(c, .08)]]); g.fill();
+    g.beginPath(); g.arc(cx, cy, sr * .8, Math.PI * 1.02, Math.PI * 1.6); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = s * .035; g.lineCap = 'round'; g.stroke();
+    if (s > 44) { // small embossed ring on the stud top, visible up close
+      circ(g, cx, cy, sr * .45); g.strokeStyle = A(D(c, .12), .6); g.lineWidth = s * .015; g.stroke();
+    }
+  },
+},
+{
+  name: 'Chocolate', tag: 'requested', desc: 'Milk-chocolate squares dipped in a colored flavor glaze, with drips and sprinkles.',
+  colors: ['#FF4F7B', '#FF9A3C', '#FFE07A', '#7ED957', '#5CD6E0', '#6C8BFF', '#C07BFF'],
+  board: { bg: '#3A2116', cell: '#4A2C1E' },
+  draw(g, x, y, s, i, c) {
+    const choc = '#7A4426', X = x + s * .04, Y = y + s * .03, S = s * .92, r = s * .12;
+    rr(g, X, Y + s * .04, S, S, r); g.fillStyle = '#3B1E10'; g.fill();
+    rr(g, X, Y, S, S, r); g.fillStyle = lin(g, 0, Y, 0, Y + S, [[0, '#9A5A34'], [1, '#5E321B']]); g.fill();
+    // pressed-in chocolate square
+    rr(g, X + S * .14, Y + S * .14, S * .72, S * .72, r * .6); g.strokeStyle = 'rgba(40,18,8,.55)'; g.lineWidth = s * .03; g.stroke();
+    // glaze: top part with wavy drips
+    g.save(); rr(g, X, Y, S, S, r); g.clip();
+    const yb = Y + S * .5; g.beginPath(); g.moveTo(X - 1, Y - 1); g.lineTo(X + S + 1, Y - 1); g.lineTo(X + S + 1, yb);
+    // three round drips, right to left: [centre, half-width, length]
+    const drips = [[.78, .08, .2], [.47, .075, .3], [.17, .085, .14]];
+    let px = X + S;
+    for (const [u, w, h] of drips) {
+      const dx = X + S * u, hw = S * w, len = S * h;
+      g.quadraticCurveTo((px + dx + hw) / 2, yb + S * .05, dx + hw, yb + S * .02);
+      g.lineTo(dx + hw, yb + len - hw); g.arc(dx, yb + len - hw, hw, 0, Math.PI); g.lineTo(dx - hw, yb + S * .02);
+      px = dx - hw;
+    }
+    g.quadraticCurveTo((px + X) / 2, yb + S * .05, X - 1, yb);
+
+    g.closePath();
+    g.fillStyle = lin(g, 0, Y, 0, yb + S * .25, [[0, L(c, .35)], [.6, c], [1, D(c, .12)]]); g.fill();
+    g.strokeStyle = D(c, .3); g.lineWidth = s * .02; g.stroke();
+    // shine on the glaze
+    g.beginPath(); g.ellipse(X + S * .3, Y + S * .16, S * .2, S * .06, -.15, 0, 7); g.fillStyle = 'rgba(255,255,255,.6)'; g.fill();
+    // sprinkles
+    const sp = ['#FFFFFF', '#3B1E10', L(c, .6)];
+    [[.6, .2, .6], [.75, .38, -.4], [.45, .35, 1.2], [.22, .42, .2]].forEach(([u, v, a2], k) => { g.save(); g.translate(X + S * u, Y + S * v); g.rotate(a2); g.fillStyle = sp[k % 3]; rr(g, -S * .055, -S * .018, S * .11, S * .036, S * .018); g.fill(); g.restore(); });
+    g.restore();
+    rr(g, X, Y, S, S, r); g.strokeStyle = '#2E160A'; g.lineWidth = s * .025; g.stroke();
+  },
+},
+{
+  name: 'Planets', tag: 'requested', desc: 'Tiny worlds on a starry board: rings, craters, gas bands, moons.',
+  colors: ['#FF5A4D', '#FF9933', '#FFD23F', '#3DDC84', '#4FC3FF', '#5C6BFF', '#B36BFF'],
+  board: { bg: '#070A24', cell: '#10173F', stars: true },
+  draw(g, x, y, s, i, c) {
+    rr(g, x + s * .03, y + s * .03, s * .94, s * .94, s * .2); g.fillStyle = rad(g, x + s / 2, y + s / 2, 0, x + s / 2, y + s / 2, s * .7, [[0, '#1C2366'], [1, '#0A0E33']]); g.fill();
+    g.strokeStyle = A(c, .7); g.lineWidth = s * .03; g.stroke();
+    const cx = x + s / 2, cy = y + s / 2, R = s * .27;
+    circ(g, cx, cy, R * 1.45); g.fillStyle = rad(g, cx, cy, R * .9, cx, cy, R * 1.45, [[0, A(c, .5)], [1, A(c, 0)]]); g.fill();
+    const ring = (front) => { g.save(); g.translate(cx, cy); g.rotate(-.35); g.beginPath(); g.ellipse(0, 0, R * 1.55, R * .42, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2); g.strokeStyle = A(L(c, .55), .95); g.lineWidth = s * .05; g.stroke(); g.strokeStyle = A(D(c, .2), .8); g.lineWidth = s * .015; g.stroke(); g.restore(); };
+    if (i === 2 || i === 6) ring(false);
+    circ(g, cx, cy, R); g.fillStyle = rad(g, cx - R * .4, cy - R * .4, 0, cx, cy, R * 1.05, [[0, L(c, .5)], [.55, c], [1, D(c, .5)]]); g.fill();
+    g.save(); circ(g, cx, cy, R); g.clip();
+    if (i === 0 || i === 3) { for (const [u, v, k] of [[-.3, .25, .25], [.35, -.2, .18], [.1, .55, .13], [-.45, -.4, .12]]) { circ(g, cx + u * R, cy + v * R, k * R); g.fillStyle = A(D(c, .3), .85); g.fill(); circ(g, cx + u * R - k * R * .2, cy + v * R - k * R * .2, k * R * .7); g.fillStyle = A(L(c, .1), .6); g.fill(); } }
+    if (i === 1 || i === 5) { for (const [v, h, a] of [[-.45, .16, .5], [-.05, .22, .35], [.4, .14, .5]]) { g.fillStyle = A(i === 1 ? L(c, .45) : D(c, .3), a); g.fillRect(cx - R, cy + v * R, R * 2, h * R); } }
+    if (i === 4) { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = s * .035; g.lineCap = 'round'; for (const v of [-.35, .15]) { g.beginPath(); g.moveTo(cx - R * .7, cy + v * R); g.bezierCurveTo(cx - R * .2, cy + (v - .25) * R, cx + R * .2, cy + (v + .25) * R, cx + R * .75, cy + v * R); g.stroke(); } }
+    g.fillStyle = 'rgba(0,0,20,.25)'; circ(g, cx + R * .45, cy + R * .45, R); g.fill();
+    g.restore();
+    if (i === 2 || i === 6) ring(true);
+    if (i === 5) { circ(g, cx + R * 1.2, cy - R * .95, R * .22); g.fillStyle = rad(g, cx + R * 1.12, cy - R * 1.02, 0, cx + R * 1.2, cy - R * .95, R * .22, [[0, '#FFFFFF'], [1, '#9AA6D6']]); g.fill(); }
+    g.fillStyle = '#fff'; circ(g, x + s * .18, y + s * .2, s * .018); g.fill(); circ(g, x + s * .82, y + s * .8, s * .014); g.fill();
+  },
+},
+{
+  name: 'Crystal', tag: 'suggested', desc: 'Cut gemstones with real facets and a sparkle.',
+  colors: ['#FF2D55', '#FF7A00', '#FFC800', '#14D35E', '#00B4FF', '#2F5BFF', '#A63BFF'],
+  board: { bg: '#1C0F3A', cell: '#2A1A52' },
+  draw(g, x, y, s, i, c) {
+    const m = s * .04, a = s * .24, X = x + m, Y = y + m, S = s - 2 * m, b = S * .3, t = S * .12;
+    const O = [[X + a, Y], [X + S - a, Y], [X + S, Y + a], [X + S, Y + S - a], [X + S - a, Y + S], [X + a, Y + S], [X, Y + S - a], [X, Y + a]];
+    const T = [[X + b + t, Y + b], [X + S - b - t, Y + b], [X + S - b, Y + b + t], [X + S - b, Y + S - b - t], [X + S - b - t, Y + S - b], [X + b + t, Y + S - b], [X + b, Y + S - b - t], [X + b, Y + b + t]];
+    const sh = [.45, .25, -.05, -.3, -.42, -.25, .08, .3];
+    for (let k = 0; k < 8; k++) {
+      const n = (k + 1) % 8; g.beginPath(); g.moveTo(...O[k]); g.lineTo(...O[n]); g.lineTo(...T[n]); g.lineTo(...T[k]); g.closePath();
+      g.fillStyle = sh[k] > 0 ? L(c, sh[k]) : D(c, -sh[k]); g.fill();
+    }
+    g.beginPath(); T.forEach((p, k) => k ? g.lineTo(...p) : g.moveTo(...p)); g.closePath();
+    g.fillStyle = lin(g, X + b, Y + b, X + S - b, Y + S - b, [[0, L(c, .4)], [1, c]]); g.fill();
+    g.beginPath(); O.forEach((p, k) => k ? g.lineTo(...p) : g.moveTo(...p)); g.closePath(); g.strokeStyle = D(c, .5); g.lineWidth = s * .03; g.stroke();
+    const sx = X + b + S * .05, sy = Y + b + S * .05, q = s * .1;
+    g.beginPath(); g.moveTo(sx, sy - q); g.quadraticCurveTo(sx, sy, sx + q, sy); g.quadraticCurveTo(sx, sy, sx, sy + q); g.quadraticCurveTo(sx, sy, sx - q, sy); g.quadraticCurveTo(sx, sy, sx, sy - q);
+    g.fillStyle = '#fff'; g.fill();
+  },
+},
+{
+  name: 'Neon', tag: 'suggested', desc: 'Glowing tube outlines on a black board. Great at night.',
+  colors: ['#FF2E6A', '#FF8A1F', '#FFE53B', '#2BFF88', '#2EE6FF', '#5A7BFF', '#C25BFF'],
+  board: { bg: '#05060F', cell: '#0E1126', outline: true },
+  draw(g, x, y, s, i, c) {
+    rr(g, x + s * .12, y + s * .12, s * .76, s * .76, s * .18); g.fillStyle = A(c, .16); g.fill();
+    g.save(); g.shadowColor = c; g.shadowBlur = s * .35;
+    g.strokeStyle = c; g.lineWidth = s * .1; g.stroke(); g.stroke(); g.restore();
+    g.strokeStyle = L(c, .7); g.lineWidth = s * .035; g.stroke();
+    rr(g, x + s * .32, y + s * .32, s * .36, s * .36, s * .08); g.strokeStyle = A(c, .45); g.lineWidth = s * .03; g.stroke();
+  },
+},
+{
+  name: 'Candy Stripe', tag: 'suggested', desc: 'Hard candy with twisted stripes and a sugar gloss.',
+  colors: ['#FF3B6B', '#FF8C2B', '#FFCF33', '#33D17A', '#33C2FF', '#4D6BFF', '#B455FF'],
+  board: { bg: '#FFD3E5', cell: '#F5B8D1', light: true },
+  draw(g, x, y, s, i, c) {
+    rr(g, x + s * .04, y + s * .08, s * .92, s * .9, s * .3); g.fillStyle = D(c, .3); g.fill();
+    rr(g, x + s * .04, y + s * .03, s * .92, s * .9, s * .3); g.fillStyle = lin(g, 0, y, 0, y + s, [[0, L(c, .2)], [1, D(c, .08)]]); g.fill();
+    g.save(); g.clip();
+    g.fillStyle = 'rgba(255,255,255,.7)';
+    for (let k = -2; k < 5; k++) { const o = x + k * s * .3; g.beginPath(); g.moveTo(o, y + s); g.lineTo(o + s * .13, y + s); g.lineTo(o + s * .13 + s * .6, y); g.lineTo(o + s * .6, y); g.closePath(); g.fill(); }
+    g.beginPath(); g.ellipse(x + s * .38, y + s * .22, s * .3, s * .1, -.2, 0, 7); g.fillStyle = 'rgba(255,255,255,.75)'; g.fill();
+    g.restore();
+    rr(g, x + s * .04, y + s * .03, s * .92, s * .9, s * .3); g.strokeStyle = D(c, .35); g.lineWidth = s * .035; g.stroke();
+  },
+},
+{
+  name: 'Slime Pals', tag: 'suggested', desc: 'Squishy jelly buddies, each color with its own little face.',
+  colors: ['#FF5C7A', '#FF9A3D', '#FFD340', '#45DB7C', '#45C9FF', '#6680FF', '#BB6BFF'],
+  board: { bg: '#0E4B5A', cell: '#14606F' },
+  draw(g, x, y, s, i, c) {
+    const body = () => { g.beginPath(); g.roundRect(x + s * .05, y + s * .06, s * .9, s * .88, [s * .42, s * .42, s * .2, s * .2]); };
+    g.save(); g.translate(0, s * .04); body(); g.fillStyle = D(c, .4); g.fill(); g.restore();
+    body(); g.fillStyle = rad(g, x + s * .35, y + s * .3, 0, x + s * .5, y + s * .55, s * .6, [[0, L(c, .4)], [.6, c], [1, D(c, .2)]]); g.fill();
+    g.strokeStyle = D(c, .4); g.lineWidth = s * .03; g.stroke();
+    g.beginPath(); g.ellipse(x + s * .3, y + s * .22, s * .12, s * .06, -.5, 0, 7); g.fillStyle = 'rgba(255,255,255,.8)'; g.fill();
+    const ey = y + s * .52, ex = s * .15, cx = x + s / 2, ink = '#1B1340';
+    g.fillStyle = A('#FF6FA0', .55); for (const d of [-1, 1]) { g.beginPath(); g.ellipse(cx + d * s * .27, ey + s * .12, s * .07, s * .04, 0, 0, 7); g.fill(); }
+    g.fillStyle = ink; g.strokeStyle = ink; g.lineWidth = s * .04; g.lineCap = 'round';
+    const dot = (d) => { g.beginPath(); g.ellipse(cx + d * ex, ey, s * .05, s * .07, 0, 0, 7); g.fill(); circ(g, cx + d * ex - s * .015, ey - s * .025, s * .018); g.fillStyle = '#fff'; g.fill(); g.fillStyle = ink; };
+    const shut = (d, up) => { g.beginPath(); g.arc(cx + d * ex, ey + (up ? s * .02 : -s * .02), s * .05, up ? Math.PI : 0, up ? 0 : Math.PI); g.stroke(); };
+    const mood = i % 4;
+    if (mood === 0) { dot(-1); dot(1); g.beginPath(); g.arc(cx, ey + s * .09, s * .06, .15, Math.PI - .15); g.stroke(); }
+    else if (mood === 1) { shut(-1, true); dot(1); g.beginPath(); g.arc(cx, ey + s * .09, s * .06, .15, Math.PI - .15); g.stroke(); }
+    else if (mood === 2) { shut(-1, true); shut(1, true); g.beginPath(); g.ellipse(cx, ey + s * .14, s * .05, s * .045, 0, 0, 7); g.fill(); }
+    else { g.beginPath(); g.moveTo(cx - ex - s * .05, ey - s * .04); g.lineTo(cx - ex + s * .04, ey); g.lineTo(cx - ex - s * .05, ey + s * .04); g.moveTo(cx + ex + s * .05, ey - s * .04); g.lineTo(cx + ex - s * .04, ey); g.lineTo(cx + ex + s * .05, ey + s * .04); g.stroke(); g.beginPath(); g.arc(cx, ey + s * .07, s * .05, .2, Math.PI - .2); g.stroke(); }
+  },
+},
+];
+
+// ---------- page ----------
+const PATTERN = [
+  '..12...',
+  '3312.66',
+  '3.5...6',
+  '4455777',
+  '4.5..7.',
+  '.11.22.',
+  '...33..',
+];
+function canvas(w, h) {
+  const c = document.createElement('canvas'), dpr = Math.min(3, devicePixelRatio || 1);
+  c.width = w * dpr; c.height = h * dpr; c.style.width = w + 'px'; c.style.height = h + 'px';
+  const g = c.getContext('2d'); g.scale(dpr, dpr); return [c, g];
+}
+function emptyCell(g, x, y, s, b) {
+  rr(g, x + s * .05, y + s * .05, s * .9, s * .9, s * .16);
+  if (b.outline) { g.strokeStyle = b.cell; g.lineWidth = 1.5; g.stroke(); return; }
+  g.fillStyle = b.cell; g.fill();
+}
+for (const th of THEMES) {
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = `<h2>${th.name} <small class="${th.tag === 'suggested' ? 'new' : ''}">${th.tag === 'suggested' ? 'my idea' : 'you asked'}</small></h2><p>${th.desc}</p>`;
+  const big = 52, [c1, g1] = canvas(big * 7 + 6 * 4, big);
+  th.colors.forEach((c, i) => th.draw(g1, i * (big + 4), 0, big, i, c));
+  card.append(c1);
+  const lab = document.createElement('div'); lab.className = 'lbl'; lab.textContent = 'In-game size'; card.append(lab);
+  const cs = 34, pad = 10, n = 7, bw = n * cs + pad * 2, [c2, g2] = canvas(bw, bw);
+  rr(g2, 0, 0, bw, bw, 16); g2.fillStyle = th.board.bg; g2.fill();
+  if (th.board.stars) { let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280; g2.fillStyle = '#fff'; for (let k = 0; k < 40; k++) { g2.globalAlpha = .2 + rnd() * .6; circ(g2, rnd() * bw, rnd() * bw, rnd() * 1.2 + .3); g2.fill(); } g2.globalAlpha = 1; }
+  for (let r = 0; r < n; r++) for (let q = 0; q < n; q++) {
+    const ch = PATTERN[r][q], x = pad + q * cs, y = pad + r * cs;
+    if (ch === '.') emptyCell(g2, x, y, cs, th.board);
+    else {
+      const i = +ch - 1, at = (rr2, qq) => (PATTERN[rr2] || '')[qq] === ch;
+      const nb = th.merge ? { u: at(r - 1, q), d: at(r + 1, q), l: at(r, q - 1), r: at(r, q + 1) } : {};
+      th.draw(g2, x, y, cs, i, th.colors[i], nb);
+    }
+  }
+  card.append(c2);
+  document.getElementById('grid').append(card);
+}
+</script>
+</body>
+</html>
