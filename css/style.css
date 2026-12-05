@@ -464,10 +464,50 @@ body::before {
 .dic { display: flex; justify-content: center; height: 30px; align-items: center; }
 .dic img { width: 28px; height: 28px; margin: 0 -3px; filter: drop-shadow(0 2px 0 rgba(11,26,107,.6)); }
 .day b { font: 14px var(--font-display); text-shadow: 0 2px 0 var(--ink); white-space: nowrap; }
-.day.big { grid-column: span 2; background: linear-gradient(180deg, #C77DFF, #6A12C9); }
-.day.big .dic { height: 34px; }
-.day.big .dic img.chest { width: 58px; height: 46px; margin: -10px 0 -2px; filter: drop-shadow(0 3px 0 rgba(11,26,107,.6)); animation: chestBob 1.8s ease-in-out infinite; }
-@keyframes chestBob { 0%, 100% { transform: translateY(0) rotate(0); } 40% { transform: translateY(-3px) rotate(-4deg); } 60% { transform: translateY(-3px) rotate(4deg); } }
+.day.big { grid-column: span 2; flex-direction: row; align-items: center; justify-content: space-between; gap: 2px; padding: 3px 2px 3px 9px; overflow: hidden;
+  background: radial-gradient(circle at 72% 52%, #F0C8FF 0, #B45CFF 26%, #7A1BE0 58%, #4E0FA6 100%); }
+.mc-txt { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; min-width: 0; }
+.mc-txt .dn { color: #F3DDFF; }
+.day.big .mc-txt b { font-size: 16px; line-height: .95; white-space: normal; letter-spacing: .01em;
+  background: linear-gradient(180deg, #FFFBD6, #FFD23F 55%, #FFA200); -webkit-background-clip: text; background-clip: text; color: transparent;
+  -webkit-text-stroke: 1px var(--ink); filter: drop-shadow(0 2px 0 var(--ink)); text-shadow: none; }
+.mc-loot { display: flex; }
+.mc-loot img { width: 16px; height: 16px; margin-right: -2px; filter: drop-shadow(0 1px 0 rgba(11,26,107,.7)); }
+.mc-stage { position: relative; flex: none; width: 76px; height: 66px; }
+.mc-rays { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; margin: -75px 0 0 -75px; border-radius: 50%;
+  background: repeating-conic-gradient(rgba(255,246,184,.55) 0 9deg, transparent 9deg 30deg);
+  -webkit-mask: radial-gradient(circle, #000 12%, transparent 62%); mask: radial-gradient(circle, #000 12%, transparent 62%);
+  animation: mcRays 9s linear infinite; }
+.mc-glow { position: absolute; left: 8px; right: 8px; top: 6px; bottom: 6px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,244,170,.95), rgba(255,200,60,.45) 45%, transparent 70%); animation: mcGlow 1.6s ease-in-out infinite; }
+.mc-svg { position: relative; display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 92%;
+  filter: drop-shadow(0 0 6px rgba(255,220,90,.55)); animation: mcHop 3.2s ease-in-out infinite; }
+.mc-svg .lid { transform-origin: 50px 49px; animation: mcLid 3.2s ease-in-out infinite; }
+.mc-svg .leak, .mc-svg .mouth { opacity: 0; animation: mcLeak 3.2s ease-in-out infinite; }
+.mc-svg .pop { opacity: 0; transform-origin: 50px 44px; }
+.mc-svg .pop.a { animation: mcPopA 3.2s ease-out infinite; }
+.mc-svg .pop.b { animation: mcPopB 3.2s ease-out infinite; }
+.mc-svg .pop.c { animation: mcPopC 3.2s ease-out infinite; }
+.mc-svg .glint { animation: mcGlint 1.6s ease-in-out infinite; }
+.mc-spk { position: absolute; width: 12px; height: 12px; background: #FFFBD6; opacity: 0;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); animation: mcSpk 2.4s ease-in-out infinite; }
+.mc-spk.s1 { left: 2px; top: 6px; }
+.mc-spk.s2 { right: 0; top: 18px; width: 9px; height: 9px; animation-delay: .8s; }
+.mc-spk.s3 { left: 16px; bottom: 4px; width: 8px; height: 8px; animation-delay: 1.6s; }
+@keyframes mcRays { to { transform: rotate(360deg); } }
+@keyframes mcGlow { 50% { transform: scale(1.12); opacity: .75; } }
+@keyframes mcHop { 0%, 50%, 100% { transform: none; } 55% { transform: scale(1.07, .9); } 61% { transform: translateY(-6px) scale(.96, 1.05); } 67% { transform: none; }
+  73% { transform: scale(1.05, .93); } 79% { transform: translateY(-3px) scale(1.02); } 90% { transform: none; } }
+@keyframes mcLid { 0%, 55%, 100% { transform: none; } 61% { transform: translateY(-5px) rotate(-5deg); } 66% { transform: none; }
+  72% { transform: translateY(1px) scale(1.03, .96); } 79% { transform: translateY(-15px) rotate(-3deg) scale(1.04, .94); } 87% { transform: translateY(-14px) rotate(2deg) scale(1.04, .94); } 93% { transform: none; } }
+@keyframes mcLeak { 0%, 57%, 66%, 94%, 100% { opacity: 0; } 61% { opacity: .6; } 78%, 87% { opacity: 1; } }
+@keyframes mcPopA { 0%, 75% { opacity: 0; transform: none; } 78% { opacity: 1; } 95% { opacity: 0; transform: translate(-22px, -30px) rotate(-90deg); } 100% { opacity: 0; } }
+@keyframes mcPopB { 0%, 76% { opacity: 0; transform: none; } 79% { opacity: 1; } 96% { opacity: 0; transform: translate(0, -40px) rotate(120deg) scale(1.2); } 100% { opacity: 0; } }
+@keyframes mcPopC { 0%, 77% { opacity: 0; transform: none; } 80% { opacity: 1; } 97% { opacity: 0; transform: translate(22px, -30px) rotate(90deg); } 100% { opacity: 0; } }
+@keyframes mcGlint { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+@keyframes mcSpk { 0%, 100% { opacity: 0; transform: scale(.2) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+.day.big.done .mc-stage *, .day.big.done .mc-svg * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .mc-stage *, .mc-svg * { animation: none !important; } }
 .day.today { background: linear-gradient(180deg, #FFE066, #FFAA00); animation: today 1.2s ease-in-out infinite; z-index: 1; }
 .day.today .dn { color: #6B4500; } .day.today b { color: var(--ink); text-shadow: 0 1px 0 rgba(255,255,255,.6); }
 @keyframes today { 50% { transform: scale(1.06); box-shadow: 0 3px 0 var(--ink), 0 0 0 3px #fff, 0 0 20px 4px rgba(255,210,60,.9); } }

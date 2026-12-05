@@ -136,6 +136,38 @@ export function refreshBadges() {
   $('shop-gems').textContent = fmt(Math.max(0, R.gems - ctx.pending('gems')));
 }
 
+// Day 7 Mega Chest: inline so the lid, light leak and loot pops can animate separately
+const CHEST = `<div class="mc-stage"><i class="mc-rays"></i><i class="mc-glow"></i>
+<svg class="mc-svg" viewBox="0 0 100 90" aria-hidden="true"><defs>
+<linearGradient id="mcB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#A24BFF"/><stop offset="1" stop-color="#4E0FA6"/></linearGradient>
+<linearGradient id="mcL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#E7C2FF"/><stop offset=".5" stop-color="#A855F7"/><stop offset="1" stop-color="#6B1BD1"/></linearGradient>
+<linearGradient id="mcG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF6A8"/><stop offset=".45" stop-color="#FFCB1F"/><stop offset="1" stop-color="#C97400"/></linearGradient>
+<linearGradient id="mcR" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF9CC8"/><stop offset=".5" stop-color="#FF2E7E"/><stop offset="1" stop-color="#A3004A"/></linearGradient>
+<radialGradient id="mcK" gradientUnits="userSpaceOnUse" cx="50" cy="46" r="50"><stop offset="0" stop-color="#FFFDE0"/><stop offset=".45" stop-color="#FFE45C" stop-opacity=".85"/><stop offset="1" stop-color="#FFC400" stop-opacity="0"/></radialGradient>
+<radialGradient id="mcM"><stop offset="0" stop-color="#fff"/><stop offset=".5" stop-color="#FFF27A"/><stop offset="1" stop-color="#FFB800"/></radialGradient>
+<clipPath id="mcLc"><path d="M11 47V35C11 19 27 11 50 11S89 19 89 35V47Z"/></clipPath>
+<clipPath id="mcBc"><path d="M14 46H86V76a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5Z"/></clipPath></defs>
+<ellipse cx="50" cy="84" rx="40" ry="5" fill="#0B1A6B" opacity=".4"/>
+<path d="M14 46H86V76a5 5 0 0 1-5 5H19a5 5 0 0 1-5-5Z" fill="url(#mcB)" stroke="#0B1A6B" stroke-width="3" stroke-linejoin="round"/>
+<g clip-path="url(#mcBc)"><rect x="14" y="46" width="72" height="7" fill="#2A0670" opacity=".45"/><path d="M14 59H86M14 70H86" stroke="#2A0670" stroke-opacity=".5" stroke-width="1.6"/><path d="M14 60.5H86M14 71.5H86" stroke="#fff" stroke-opacity=".18" stroke-width="1.2"/></g>
+<g fill="url(#mcG)" stroke="#0B1A6B" stroke-width="2.5"><rect x="23" y="46" width="8" height="34"/><rect x="69" y="46" width="8" height="34"/><rect x="11" y="76" width="78" height="6" rx="3"/></g>
+<g fill="#FFF6A8" stroke="#0B1A6B" stroke-width="1.2"><circle cx="27" cy="58" r="1.7"/><circle cx="27" cy="70" r="1.7"/><circle cx="73" cy="58" r="1.7"/><circle cx="73" cy="70" r="1.7"/></g>
+<path class="leak" d="M20 47L-6 0L30 28L50 -10L70 28L106 0L80 47Z" fill="url(#mcK)"/>
+<ellipse class="mouth" cx="50" cy="46.5" rx="35" ry="5" fill="url(#mcM)"/>
+<g class="lid"><path d="M11 47V35C11 19 27 11 50 11S89 19 89 35V47Z" fill="url(#mcL)"/>
+<g clip-path="url(#mcLc)"><g fill="url(#mcG)" stroke="#0B1A6B" stroke-width="2.5"><rect x="23" y="0" width="8" height="50"/><rect x="69" y="0" width="8" height="50"/></g>
+<path d="M11 30Q50 14 89 30" stroke="#5A12B0" stroke-opacity=".35" stroke-width="1.6" fill="none"/>
+<path d="M17 33C17 23 27 17 41 16" stroke="#fff" stroke-opacity=".7" stroke-width="3.5" fill="none" stroke-linecap="round"/></g>
+<path d="M11 47V35C11 19 27 11 50 11S89 19 89 35V47Z" fill="none" stroke="#0B1A6B" stroke-width="3" stroke-linejoin="round"/>
+<rect x="8" y="40" width="84" height="9" rx="3.5" fill="url(#mcG)" stroke="#0B1A6B" stroke-width="3"/>
+<g fill="#FFF6A8" stroke="#0B1A6B" stroke-width="1.2"><circle cx="15" cy="44.5" r="1.7"/><circle cx="85" cy="44.5" r="1.7"/></g></g>
+<path d="M40 37H60V51C60 58 55 62 50 64C45 62 40 58 40 51Z" fill="url(#mcG)" stroke="#0B1A6B" stroke-width="3" stroke-linejoin="round"/>
+<path d="M50 41L57 48.5L50 58L43 48.5Z" fill="url(#mcR)" stroke="#0B1A6B" stroke-width="2" stroke-linejoin="round"/>
+<path d="M43 48.5H57M50 41L47 48.5L50 58L53 48.5Z" stroke="#fff" stroke-opacity=".4" stroke-width="1" fill="none"/>
+<g stroke="#0B1A6B" stroke-width="1.5"><circle class="pop a" cx="50" cy="44" r="4.5" fill="url(#mcG)"/><path class="pop b" d="M50 38l2.2 4 4.3.6-3.1 3 .8 4.3-4.2-2.1-4.2 2.1.8-4.3-3.1-3 4.3-.6z" fill="#FFF27A"/><path class="pop c" d="M50 40l4 5-4 5-4-5z" fill="#6FE3FF"/></g>
+<path class="glint" d="M46.5 45.5L49 43.5L47.8 47.5Z" fill="#fff"/></svg>
+<i class="mc-spk s1"></i><i class="mc-spk s2"></i><i class="mc-spk s3"></i></div>`;
+
 const chip = (e, big) => `<span class="pr ${big ? 'big' : ''}"><img src="${e.icon}" alt=""><b>${e.kind === 'item' ? '×' + e.n : fmt(e.n)}</b></span>`;
 
 function freeTab() {
@@ -143,9 +175,12 @@ function freeTab() {
   const days = DAILY.map((b, i) => {
     const state = i < di || (!ready && i === di) ? 'done' : i === di ? 'today' : 'later';
     const es = entries(b);
-    return `<div class="day ${state} ${i === 6 ? 'big' : ''}"><span class="dn">Day ${i + 1}</span>
-      <div class="dic">${i === 6 ? '<img class="chest" src="assets/ui/chest.svg" alt="">' : es.slice(0, 2).map((e) => `<img src="${e.icon}" alt="">`).join('')}</div>
-      <b>${es.length === 1 ? (es[0].kind === 'item' ? '×' + es[0].n : fmt(es[0].n)) : i === 6 ? 'Mega Chest' : es.length + ' gifts'}</b>
+    if (i === 6) return `<div class="day big ${state} shine"><div class="mc-txt"><span class="dn">Day 7</span><b>Mega<br>Chest</b>
+      <span class="mc-loot">${es.map((e) => `<img src="${e.icon}" alt="">`).join('')}</span></div>${CHEST}
+      ${state === 'done' ? '<i class="tick"></i>' : ''}</div>`;
+    return `<div class="day ${state}"><span class="dn">Day ${i + 1}</span>
+      <div class="dic">${es.slice(0, 2).map((e) => `<img src="${e.icon}" alt="">`).join('')}</div>
+      <b>${es.length === 1 ? (es[0].kind === 'item' ? '×' + es[0].n : fmt(es[0].n)) : es.length + ' gifts'}</b>
       ${state === 'done' ? '<i class="tick"></i>' : ''}</div>`;
   }).join('');
   const adLeft = rw.adCoinsLeft(AD_COINS_PER_DAY), spins = rw.freeSpinsLeft(SPIN_FREE);
