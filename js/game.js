@@ -63,17 +63,55 @@ function fullLines(b) {
   for (let c = 0; c < N; c++) { let f = true; for (let r = 0; r < N; r++) if (!b[idx(r, c)]) { f = false; break; } if (f) cols.push(c); }
   return { rows, cols };
 }
-// How many of the 3 dealt pieces must fit the current board:
-// easy (under 500) all 3, mid-game 2, hard (around 1500+) only 1.
+// ---------- dealing ----------
+// A tray is only fair if all 3 pieces can actually be played, one after another,
+// counting the lines that clear in between. Difficulty comes from WHICH pieces are
+// dealt (bigger / awkward ones as the score climbs), never from impossible trays.
+function clearFullCopy(b) {
+  const { rows, cols } = fullLines(b);
+  if (!rows.length && !cols.length) return b;
+  const nb = b.slice();
+  rows.forEach((r) => { for (let c = 0; c < N; c++) nb[idx(r, c)] = 0; });
+  cols.forEach((c) => { for (let r = 0; r < N; r++) nb[idx(r, c)] = 0; });
+  return nb;
+}
+// most pieces of `pieces` that can be placed in sequence (any order); stops early when all fit
+function playable(b, pieces, budget = { n: 25000 }) {
+  if (!pieces.length) return 0;
+  if (pieces.length === 1) return fitsAnywhere(shapeOf(pieces[0]), b) ? 1 : 0;
+  let best = 0;
+  const tried = new Set();
+  for (let i = 0; i < pieces.length; i++) {
+    const sh = shapeOf(pieces[i]);
+    if (tried.has(sh.id)) continue; tried.add(sh.id);
+    const rest = pieces.filter((_, j) => j !== i);
+    for (let r = 0; r <= N - sh.rows; r++) for (let c = 0; c <= N - sh.cols; c++) {
+      if (!canPlace(sh, r, c, b)) continue;
+      if (--budget.n < 0) return best;
+      const nb = b.slice();
+      for (const [dr, dc] of sh.cells) nb[idx(r + dr, c + dc)] = 1;
+      const got = 1 + playable(clearFullCopy(nb), rest, budget);
+      if (got > best) best = got;
+      if (best === pieces.length) return best;
+    }
+  }
+  return best;
+}
 function newTray() {
   const d = difficulty(score);
-  const need = d < 0.15 ? 3 : d < 0.55 ? 2 : 1;
-  let t, bestT = null, bestFit = -1;
-  for (let i = 0; i < 80; i++) {
-    t = [randomPiece(d), randomPiece(d), randomPiece(d)];
-    const fit = t.filter((p) => fitsAnywhere(shapeOf(p))).length;
-    if (fit >= need) return t;
-    if (fit > bestFit) { bestFit = fit; bestT = t; }
+  let bestT = null, bestN = -1;
+  for (let i = 0; i < 60; i++) {
+    const t = [randomPiece(d), randomPiece(d), randomPiece(d)];
+    const n = playable(board, t);
+    if (n === 3) return t;
+    if (n > bestN) { bestN = n; bestT = t; }
+  }
+  // board is genuinely tight: fall back to smaller pieces before giving up
+  for (let i = 0; i < 60; i++) {
+    const t = [randomPiece(0), randomPiece(0), randomPiece(0)];
+    const n = playable(board, t);
+    if (n === 3) return t;
+    if (n > bestN) { bestN = n; bestT = t; }
   }
   return bestT;
 }
@@ -308,7 +346,7 @@ function doRevive(how) {
   let fresh = null;
   for (let i = 0; i < 120 && !fresh; i++) {
     const tr = [randomPiece(0), randomPiece(0), randomPiece(0)];
-    if (tr.every((p) => fitsAnywhere(shapeOf(p)))) fresh = tr;
+    if (playable(board, tr) === 3) fresh = tr;
   }
   deal(fresh || [{ shape: 0, color: 1 }, { shape: 0, color: 4 }, { shape: 0, color: 6 }]);
   const c = view(L.bx + L.size / 2, L.by + L.size * 0.42);
