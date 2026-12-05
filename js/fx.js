@@ -89,26 +89,31 @@ export class FX {
   constructor(canvas, font) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.font = font;
     this.parts = []; this.rings = []; this.beams = []; this.gems = []; this.texts = []; this.glows = [];
-    this.time = 0;
+    this.time = 0; this.lite = false; this.idle = false;
     this.resize();
     addEventListener('resize', () => this.resize());
   }
   resize() {
-    this.dpr = Math.min(devicePixelRatio || 1, 2);
+    this.dpr = Math.min(devicePixelRatio || 1, this.lite ? 1.25 : 2);
     this.w = innerWidth; this.h = innerHeight;
     this.c.width = Math.round(this.w * this.dpr); this.c.height = Math.round(this.h * this.dpr);
   }
   get flying() { return this.gems.length > 0; }
+  // lighter effects for slow phones: fewer particles, lower resolution
+  setLite(on) { if (this.lite === on) return; this.lite = on; this.resize(); }
+  n(k) { return this.lite ? Math.ceil(k / 2) : k; }
 
   // ---- emitters ----
   // block shards when a line breaks
   burst(x, y, color, n = 6, size = 10, speed = 300) {
+    n = this.n(n);
     for (let i = 0; i < n && this.parts.length < MAX; i++) {
       const a = rand(0, Math.PI * 2), sp = rand(speed * 0.35, speed);
       this.parts.push({ kind: 'shard', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - speed * 0.45, g: 1500, life: 1, decay: rand(1.4, 2.2), size: size * rand(0.45, 1), color, rot: rand(0, 6), vr: rand(-10, 10) });
     }
   }
   sparkle(x, y, n = 3, size = 12, color = '#FFFFFF', speed = 160) {
+    n = this.n(n);
     for (let i = 0; i < n && this.parts.length < MAX; i++) {
       const a = rand(0, Math.PI * 2), sp = rand(speed * 0.2, speed);
       this.parts.push({ kind: 'star', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 0, drag: 3, life: 1, decay: rand(1.4, 2.2), size: size * rand(0.5, 1.1), color, rot: rand(0, 6), vr: rand(-4, 4) });
@@ -116,6 +121,7 @@ export class FX {
   }
   // flame + smoke puffs (rocket exhaust, bomb blast)
   fire(x, y, n = 3, size = 10, vx = 0, vy = 0, spread = 80) {
+    n = this.n(n);
     for (let i = 0; i < n && this.parts.length < MAX; i++) {
       const hot = Math.random() < 0.6;
       this.parts.push({ kind: 'dust', x: x + rand(-3, 3), y: y + rand(-3, 3), vx: vx + rand(-spread, spread), vy: vy + rand(-spread, spread) - (hot ? 0 : 40), g: 0, drag: 4,
@@ -175,6 +181,10 @@ export class FX {
   frame(dt) {
     const g = this.g;
     this.time += dt;
+    // nothing on screen: skip clearing the full-screen canvas every frame
+    const empty = !(this.parts.length || this.rings.length || this.beams.length || this.gems.length || this.texts.length || this.glows.length);
+    if (empty && this.idle) return;
+    this.idle = empty;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
 

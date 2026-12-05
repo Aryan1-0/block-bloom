@@ -40,6 +40,11 @@ let tutMoves = 0;
 // ---------- view / animation ----------
 let W = 0, H = 0, dpr = 1, L = {};
 let drag = null, returning = null;
+// touch drags move the piece further than the finger, so short swipes reach the whole board
+const DRAG_GAIN = 1.5;
+// lighter rendering for slow phones (switched on automatically when frames run long)
+let lite = (navigator.deviceMemory || 8) <= 2 || new URLSearchParams(location.search).has('lite'), slowFrames = 0, fastFrames = 0, boardCache = null;
+if (lite) fx.setLite(true);
 let clearing = [], pops = [];
 let overT0 = 0, dealT0 = 0;
 let dispScore = 0, dispGems = 0, pendingGems = 0; // pendingGems: earned but still flying
@@ -853,7 +858,8 @@ function hide(id) { $(id).classList.add('hidden'); }
 // ---------- layout ----------
 function layout() {
   const rect = canvas.parentElement.getBoundingClientRect();
-  dpr = Math.min(window.devicePixelRatio || 1, 3);
+  dpr = Math.min(window.devicePixelRatio || 1, lite ? 1.5 : 2);
+  boardCache = null;
   W = rect.width; H = rect.height;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
@@ -897,7 +903,7 @@ canvas.addEventListener('pointerdown', (e) => {
   const piece = tray[slot];
   if (!piece) return;
   try { canvas.setPointerCapture(e.pointerId); } catch {}
-  drag = { slot, piece, px: x, py: y, touch: e.pointerType !== 'mouse', t0: now(), id: e.pointerId };
+  drag = { slot, piece, px: x, py: y, sx: x, sy: y, touch: e.pointerType !== 'mouse', t0: now(), id: e.pointerId };
   returning = null; lastSnapKey = '';
   sfx.pick(); buzz(6);
   computeSnap();
@@ -914,7 +920,10 @@ canvas.addEventListener('pointermove', (e) => {
   }
   if (!drag || e.pointerId !== drag.id) return;
   const { x, y } = pt(e);
-  drag.px = x; drag.py = y;
+  if (drag.touch) { // amplify finger travel, keep the piece on screen
+    drag.px = Math.max(0, Math.min(W, drag.sx + (x - drag.sx) * DRAG_GAIN));
+    drag.py = Math.max(0, Math.min(H, drag.sy + (y - drag.sy) * DRAG_GAIN));
+  } else { drag.px = x; drag.py = y; }
   computeSnap();
 });
 const endDrag = (e) => {
@@ -945,7 +954,16 @@ function dragOrigin(d) {
 function computeSnap() {
   const s = shapeOf(drag.piece);
   const o = dragOrigin(drag);
-  const gc = Math.round((o.x - L.ix) / L.cell), gr = Math.round((o.y - L.iy) / L.cell);
+  const fx0 = (o.x - L.ix) / L.cell, fy0 = (o.y - L.iy) / L.cell;
+  let gc = Math.round(fx0), gr = Math.round(fy0);
+  if (!canPlace(s, gr, gc)) {
+    let best = null, bd = 0.85 * 0.85;
+    for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+      const r2 = gr + dr, c2 = gc + dc, d = (r2 - fy0) ** 2 + (c2 - fx0) ** 2;
+      if ((dr || dc) && d < bd && canPlace(s, r2, c2)) { bd = d; best = [r2, c2]; }
+    }
+    if (best) [gr, gc] = best;
+  }
   drag.gr = gr; drag.gc = gc;
   drag.valid = canPlace(s, gr, gc);
   drag.clearRows = []; drag.clearCols = [];
@@ -1003,7 +1021,9 @@ function gemOn(x, y, s, alpha = 1, ph = 0) {
 let last = now();
 function frame() {
   const t = now();
-  const dt = Math.min(0.05, (t - last) / 1000); last = t;
+  const raw = t - last;
+  const dt = Math.min(0.05, raw / 1000); last = t;
+  watchSpeed(raw);
   render(t, dt);
   fx.frame(dt);
   // score counter rolls up toward the real score
@@ -1026,6 +1046,44 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+// switch to lighter rendering if the phone keeps missing frames (and back if it has headroom)
+function watchSpeed(ms) {
+  if (document.hidden || ms > 250) return;          // tab in background or a hiccup
+  if (ms > 24) { slowFrames++; fastFrames = 0; } else if (ms < 14) { fastFrames++; slowFrames = Math.max(0, slowFrames - 1); }
+  if (!lite && slowFrames > 45) { lite = true; slowFrames = 0; fx.setLite(true); layout(); }
+}
+// the board frame, wells and empty slots never change between frames: draw them once
+function boardLayer(heat) {
+  const key = W + 'x' + H + '@' + dpr + '|' + heat + '|' + UI.board + UI.boardRim + UI.cellEmpty + UI.cellShade + UI.boardRimDark + lite;
+  if (boardCache && boardCache.key === key) return boardCache;
+  const { bx, by, size, ix, iy, cell } = L, m = 60;
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil((size + m * 2) * dpr); cv.height = Math.ceil((size + m * 2) * dpr);
+  const c = cv.getContext('2d');
+  c.setTransform(dpr, 0, 0, dpr, (m - bx) * dpr, (m - by) * dpr);
+  const rim = Math.max(4, size * 0.016), rr = size * 0.035;
+  c.shadowColor = heat > 0 ? `rgba(255,${170 - heat * 110},40,${0.45 + heat * 0.4})` : 'rgba(5,10,50,0.55)';
+  c.shadowBlur = heat > 0 ? 22 + heat * 18 : 18; c.shadowOffsetY = heat > 0 ? 0 : 10;
+  roundRect(c, bx - rim, by - rim, size + rim * 2, size + rim * 2, rr + rim);
+  const rg = c.createLinearGradient(0, by - rim, 0, by + size + rim);
+  rg.addColorStop(0, heat > 0 ? '#FFB347' : '#5B7BFF'); rg.addColorStop(1, heat > 0 ? '#C2185B' : UI.boardRim);
+  c.fillStyle = rg; c.fill();
+  c.shadowColor = 'transparent'; c.shadowBlur = 0; c.shadowOffsetY = 0;
+  boardCache = { key, cv, m, rim, rr };
+  // wells go on a second pass so the rim glow (drawn live) sits between rim and wells
+  const cv2 = document.createElement('canvas'); cv2.width = cv.width; cv2.height = cv.height;
+  const c2 = cv2.getContext('2d'); c2.setTransform(dpr, 0, 0, dpr, (m - bx) * dpr, (m - by) * dpr);
+  roundRect(c2, bx, by, size, size, rr); c2.fillStyle = UI.boardRimDark; c2.fill();
+  roundRect(c2, bx + 2, by + 3, size - 4, size - 5, rr * 0.9); c2.fillStyle = UI.board; c2.fill();
+  const cg = cell * 0.05, cs = cell - cg * 2, cr = cell * 0.14;
+  for (let r = 0; r < N; r++) for (let col = 0; col < N; col++) {
+    const x = ix + col * cell, y = iy + r * cell;
+    roundRect(c2, x + cg, y + cg, cs, cs, cr); c2.fillStyle = UI.cellShade; c2.fill();
+    roundRect(c2, x + cg, y + cg + cs * 0.08, cs, cs * 0.92, cr); c2.fillStyle = UI.cellEmpty; c2.fill();
+  }
+  boardCache.wells = cv2;
+  return boardCache;
+}
 function render(t, dt) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.clearRect(0, 0, W, H);
@@ -1034,17 +1092,10 @@ function render(t, dt) {
   const { bx, by, size, ix, iy, cell } = L;
   // board: chunky rim (light top, dark bottom) around a deep navy well; glows hot during combos
   const heat = combo >= 2 ? Math.min(combo - 1, 5) / 5 : 0;
-  const rim = Math.max(4, size * 0.016), rr = size * 0.035;
-  g.shadowColor = heat > 0 ? `rgba(255,${170 - heat * 110},40,${0.45 + heat * 0.4})` : 'rgba(5,10,50,0.55)';
-  g.shadowBlur = heat > 0 ? 22 + heat * 18 + Math.sin(t / 140) * 6 * heat : 18; g.shadowOffsetY = heat > 0 ? 0 : 10;
-  roundRect(g, bx - rim, by - rim, size + rim * 2, size + rim * 2, rr + rim);
-  const rg = g.createLinearGradient(0, by - rim, 0, by + size + rim);
-  rg.addColorStop(0, heat > 0 ? '#FFB347' : '#5B7BFF'); rg.addColorStop(1, heat > 0 ? '#C2185B' : UI.boardRim);
-  g.fillStyle = rg; g.fill();
-  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
+  const bl = boardLayer(heat), rim = bl.rim, rr = bl.rr, bw = bl.cv.width / dpr, bh = bl.cv.height / dpr;
+  g.drawImage(bl.cv, bx - bl.m, by - bl.m, bw, bh);
   drawRimGlow(t, bx - rim / 2, by - rim / 2, size + rim, size + rim, rr + rim / 2, rim, heat);
-  roundRect(g, bx, by, size, size, rr); g.fillStyle = UI.boardRimDark; g.fill();
-  roundRect(g, bx + 2, by + 3, size - 4, size - 5, rr * 0.9); g.fillStyle = UI.board; g.fill();
+  g.drawImage(bl.wells, bx - bl.m, by - bl.m, bw, bh);
 
   const hiRows = new Set(drag?.clearRows || []), hiCols = new Set(drag?.clearCols || []);
   const dragColor = drag ? BLOCK_COLORS[drag.piece.color] : null;
@@ -1056,13 +1107,7 @@ function render(t, dt) {
     for (let c = 0; c < N; c++) {
       const x = ix + c * cell, y = iy + r * cell;
       const v = board[idx(r, c)];
-      if (!v) {
-        // recessed slot: dark top lip, lighter floor
-        const cg = cell * 0.05, cs = cell - cg * 2, cr = cell * 0.14;
-        roundRect(g, x + cg, y + cg, cs, cs, cr); g.fillStyle = UI.cellShade; g.fill();
-        roundRect(g, x + cg, y + cg + cs * 0.08, cs, cs * 0.92, cr); g.fillStyle = UI.cellEmpty; g.fill();
-        continue;
-      }
+      if (!v) continue; // empty slots are part of the cached board layer
       let col = BLOCK_COLORS[v];
       const hi = hiRows.has(r) || hiCols.has(c);
       if (hi) col = dragColor;
@@ -1185,7 +1230,8 @@ function render(t, dt) {
     const c = L.tCell + (cell - L.tCell) * easeOut(k);
     const s = shapeOf(drag.piece), o = dragOrigin(drag);
     const cx = o.x + s.cols * cell / 2, cy = o.y + s.rows * cell / 2;
-    g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 18; g.shadowOffsetY = 10;
+    if (lite) drawPiece(drag.piece, cx - s.cols * c / 2, cy - s.rows * c / 2 + 8, c, 0.3, UI.dead);
+    else { g.shadowColor = 'rgba(0,0,0,0.45)'; g.shadowBlur = 18; g.shadowOffsetY = 10; }
     drawPiece(drag.piece, cx - s.cols * c / 2, cy - s.rows * c / 2, c);
     g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetY = 0;
   }
@@ -1222,11 +1268,11 @@ function drawRimGlow(t, x, y, w, h, r, rim, heat) {
     grad.addColorStop(o + 0.5 - 1e-4, rgba(color, 0));
   }
   // outer bloom: the shadow takes the gradient's alpha, so it glows only where the light is
-  g.shadowColor = color; g.shadowBlur = rim * 4;
+  if (!lite) { g.shadowColor = color; g.shadowBlur = rim * 4; }
   roundRect(g, x, y, w, h, r);
-  g.strokeStyle = grad; g.lineWidth = rim * 1.1; g.stroke();
+  g.strokeStyle = grad; g.lineWidth = rim * (lite ? 1.5 : 1.1); g.stroke();
   g.globalCompositeOperation = 'lighter';       // brighter inner core
-  g.shadowBlur = rim * 1.5;
+  if (!lite) g.shadowBlur = rim * 1.5;
   g.lineWidth = rim * 0.35; g.stroke();
   g.restore();
 }
