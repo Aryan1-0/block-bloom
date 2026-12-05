@@ -78,6 +78,12 @@ export const freeSpinsLeft = (limit) => perDay('spins', limit);
 export function useFreeSpin(limit) { if (perDay('spins', limit) <= 0) return false; R.spins.used++; save(); return true; }
 export const adCoinsLeft = (limit) => perDay('adCoins', limit);
 export function useAdCoins(limit) { if (perDay('adCoins', limit) <= 0) return false; R.adCoins.used++; save(); return true; }
+// test only: pretend a day has passed, keeping the streak (the last claim becomes "yesterday")
+export function nextDayForTest() {
+  if (R.daily.last) R.daily.last = yesterday();
+  R.spins = { day: '', used: 0 }; R.adCoins = { day: '', used: 0 }; save();
+  return dailyIndex() + 1;
+}
 export function resetDailyForTest() { R.daily.last = ''; R.spins = { day: '', used: 0 }; R.adCoins = { day: '', used: 0 }; save(); }
 
 export function unlock(id) {

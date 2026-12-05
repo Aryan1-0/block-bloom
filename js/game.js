@@ -609,7 +609,7 @@ function runPowerFx(t) {
 if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearchParams(location.search).has('dev')) {
   const bar = document.createElement('div');
   bar.className = 'devbar';
-  bar.innerHTML = '<span>TEST</span><button data-dev="gems">+100 Gems</button><button data-dev="coins">+1000 Coins</button><button data-dev="fill">Fill Board</button><button data-dev="daily">Reset Daily</button>';
+  bar.innerHTML = '<span>TEST</span><button data-dev="gems">+100 Gems</button><button data-dev="coins">+1000 Coins</button><button data-dev="fill">Fill Board</button><button data-dev="daily">Reset Daily</button><button data-dev="nextday">Next Day</button>';
   document.body.appendChild(bar);
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -620,6 +620,9 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearc
       rw.addCoins(1000); bumpWallet('coins'); sfx.coin(); refreshShop();
     } else if (b.dataset.dev === 'daily') {
       rw.resetDailyForTest(); refreshShop(); refreshBadges(); sfx.click(); setTip('Daily reward, spins and ads reset'); setTimeout(() => setTip(''), 1500);
+    } else if (b.dataset.dev === 'nextday') {
+      const day = rw.nextDayForTest(); refreshShop(); refreshBadges(); sfx.click();
+      setTip(`Next day: Day ${day} reward ready, spins and ads refilled`); setTimeout(() => setTip(''), 1800);
     } else if (b.dataset.dev === 'fill') {
       if (over || stuck) return;
       if (tutorial) finishTutorial('');

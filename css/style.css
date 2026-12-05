@@ -351,6 +351,7 @@ body::before {
 .devbar span { color: #FFC800; letter-spacing: .1em; }
 .devbar button { white-space: nowrap; font: 800 11px var(--font); color: #0B1A6B; background: #FFC800; border: 0; border-radius: 7px; padding: 4px 7px; cursor: pointer; }
 .devbar button:active { transform: translateY(1px); }
+@media (max-width: 460px) { .devbar { gap: 3px; padding: 3px 4px; max-width: calc(100vw - 8px); } .devbar span { display: none; } .devbar button { font-size: 10px; padding: 4px 5px; } }
 
 /* =================== economy: coins, power-ups, shop, wheel, rewards =================== */
 @media (max-width: 400px) {
