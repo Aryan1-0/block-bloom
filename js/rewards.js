@@ -57,9 +57,9 @@ export function grant(b) {
 // ---- once-a-day things (local calendar day) ----
 export const today = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
 // Daily calendar: a 7-day cycle that follows the real calendar. Each day you can claim that day's reward.
-// A day you skipped turns into a "missed" tile you can still pick up later for coins:
+// A day you skipped stays on the calendar as "missed": its reward can still be unlocked by paying coins,
 // 50 for yesterday, 100 for the day before, and so on. After day 7 the cycle starts over at Day 1.
-export const MISSED_COINS = 50;
+export const MISSED_COST = 50;
 const dayNum = (d = new Date()) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
 function cycle() {
   const t = dayNum(), D = R.daily;
@@ -77,17 +77,20 @@ function cycle() {
 export const dailyIndex = () => cycle();
 export const dailyReady = () => { const t = cycle(); return !R.daily.got[t]; };
 export const dailyGot = (i) => { cycle(); return !!R.daily.got[i]; };
-// coins a missed day is still worth (0 if it isn't missed)
-export function missedValue(i) { const t = cycle(); return i < t && !R.daily.got[i] ? MISSED_COINS * (t - i) : 0; }
+// coins it costs to unlock a missed day's reward (0 if that day isn't missed)
+export function missedCost(i) { const t = cycle(); return i < t && !R.daily.got[i] ? MISSED_COST * (t - i) : 0; }
 export const missedDays = () => { const t = cycle(); return [...Array(t).keys()].filter((i) => !R.daily.got[i]); };
-export const dailyAny = () => dailyReady() || missedDays().length > 0;
 export function claimDaily() {
   const t = cycle(); if (R.daily.got[t]) return -1;
   R.daily.got[t] = true; save(); return t;
 }
-export function claimMissed(i) {
-  const v = missedValue(i); if (!v) return 0;
-  R.daily.got[i] = true; save(); return v;
+// pay coins for missed days; returns the days unlocked, or { short } when there aren't enough coins
+export function buyMissed(days) {
+  const list = days.filter((i) => missedCost(i) > 0), cost = list.reduce((a, i) => a + missedCost(i), 0);
+  if (!list.length) return { days: [] };
+  if (R.coins < cost) return { days: [], short: cost - R.coins };
+  R.coins -= cost; list.forEach((i) => { R.daily.got[i] = true; }); save();
+  return { days: list, cost };
 }
 function perDay(key, limit) {
   if (R[key].day !== today()) R[key] = { day: today(), used: 0 };

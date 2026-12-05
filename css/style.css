@@ -529,7 +529,12 @@ body::before {
 .day.missed { cursor: pointer; font: inherit; color: #fff; background: linear-gradient(180deg, #8A95B8, #545F86);
   border-style: dashed; animation: missedNudge 2.4s ease-in-out infinite; }
 .day.missed .dn { color: #E4E9FF; }
-.day.missed b { color: #FFE15A; }
+.day.missed .dic img { filter: grayscale(.5) drop-shadow(0 2px 0 rgba(11,26,107,.6)); opacity: .9; }
+.miss-price { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px 1px 3px; border-radius: 999px; font: 13px var(--font-display);
+  color: var(--ink); background: linear-gradient(180deg, #FFE066, #FFAA00); border: 2px solid var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.miss-price img { width: 15px; height: 15px; }
+.cal-note img { width: 13px; height: 13px; vertical-align: -2px; margin: 0 1px; }
+.btn.missed-all img { margin: 0 -4px 0 0; }
 .day.missed:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
 .miss-tag { position: absolute; top: -7px; left: 50%; transform: translateX(-50%) rotate(-4deg); padding: 1px 5px; border-radius: 6px;
   font: 900 8.5px var(--font); font-style: normal; letter-spacing: .08em; color: #fff; background: var(--danger); border: 2px solid var(--ink); white-space: nowrap; }
