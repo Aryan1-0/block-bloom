@@ -28,6 +28,10 @@
         <span id="best">0</span>
       </div>
       <div class="hud-right">
+        <button id="coin-pill" class="chip coin-pill" aria-label="Coins">
+          <img id="coin-icon" src="assets/ui/coin.svg" alt="">
+          <span id="coins">0</span>
+        </button>
         <button id="gem-pill" class="chip gem-pill" aria-label="Gems and themes">
           <img id="gem-icon" src="assets/ui/gem.svg" alt="">
           <span id="gems">0</span>
@@ -37,12 +41,19 @@
         </button>
       </div>
     </header>
-    <div id="score" class="score" aria-live="polite">0</div>
+    <div class="scorerow">
+      <button id="btn-spin" class="side-btn spin-btn" aria-label="Lucky spin"><span class="sb-ico"><img src="assets/ui/wheel.svg" alt=""></span><span class="sb-lbl">SPIN</span><i class="sb-badge hidden" id="spin-badge">3</i></button>
+      <div id="score" class="score" aria-live="polite">0</div>
+      <button id="btn-shop" class="side-btn shop-btn" aria-label="Shop"><span class="sb-ico"><img src="assets/ui/shop.svg" alt=""></span><span class="sb-lbl">SHOP</span><i class="sb-badge hidden" id="shop-badge">!</i></button>
+    </div>
     <div class="subhud" id="subhud">
       <div id="combo" class="combo hidden"><span class="flame"></span>COMBO <b id="combo-n">x2</b><span class="dots"><i class="dot"></i><i class="dot"></i><i class="dot"></i></span></div>
       <div id="tip" class="tip hidden"></div>
     </div>
-    <div id="stage"><canvas id="game" aria-label="Game board"></canvas></div>
+    <div id="stage">
+      <canvas id="game" aria-label="Game board"></canvas>
+      <div id="powerbar" class="powerbar" aria-label="Power-ups"></div>
+    </div>
   </main>
 
   <canvas id="fx" aria-hidden="true"></canvas>
@@ -74,9 +85,10 @@
         <span id="revive-count">8</span>
       </div>
       <h2 id="revive-title">Out of Space!</h2>
-      <p class="revive-sub">Revive to clear room on the board and keep your score of <b id="revive-score">0</b>.</p>
+      <p class="revive-sub"><span id="revive-sub-txt">Revive to clear room on the board</span> and keep your score of <b id="revive-score">0</b>.</p>
       <button id="btn-revive-gems" class="btn gold revive-btn"><span class="bico"><img src="assets/ui/gem.svg" alt=""></span><span class="rl">Revive</span><span class="cost"><img src="assets/ui/gem.svg" alt=""><span id="revive-cost">50</span></span></button>
       <button id="btn-revive-ad" class="btn cyan revive-btn"><span class="bico"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M8 5.5v13l11-6.5z" fill="#fff"/></svg></span><span class="rl">Watch Ad</span><span class="cost free">FREE</span></button>
+      <button id="btn-revive-pw" class="btn revive-btn pw-btn"><span class="bico"><img src="assets/ui/bomb.svg" alt=""></span><span class="rl">Use Power-up</span><span class="cost pw-have" id="revive-pw-have"></span></button>
       <button id="btn-revive-skip" class="link-btn">No thanks</button>
     </div>
   </div>
@@ -91,7 +103,7 @@
         <div class="ad-note">Your reward is ready in <b id="ad-count">5</b>s</div>
         <div class="ad-bar"><i id="ad-bar"></i></div>
       </div>
-      <button id="ad-close" class="btn play small hidden">Claim Revive</button>
+      <button id="ad-close" class="btn play small hidden">Claim Reward</button>
     </div>
   </div>
 
@@ -128,7 +140,7 @@
       </div>
       <div class="row2">
         <button class="btn small gold" data-open="trophies"><span class="bico"><img src="assets/ui/trophy.svg" alt=""></span>Trophies</button>
-        <button class="btn small cyan" data-open="shop"><span class="bico"><img src="assets/ui/gem.svg" alt=""></span>Themes</button>
+        <button class="btn small cyan" data-open="shop" data-tab="themes"><span class="bico"><img src="assets/ui/gem.svg" alt=""></span>Themes</button>
       </div>
       <button id="btn-install" class="btn hidden">Install App</button>
       <button id="btn-tutorial" class="btn ghost small">How to Play</button>
@@ -137,13 +149,56 @@
     </div>
   </div>
 
-  <!-- Theme shop -->
-  <div id="shop" class="overlay hidden" role="dialog" aria-modal="true">
-    <div class="panel wide">
+  <!-- Shop: daily rewards, power-ups, coins, packs, gems, themes (built by js/shop.js) -->
+  <div id="shop" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Shop">
+    <div class="panel wide shop-panel">
       <button class="close" data-close="shop" aria-label="Close">✕</button>
-      <h2>Block Themes</h2>
-      <p id="theme-note" class="note top"></p>
-      <div id="themes" class="themes"></div>
+      <div class="shop-head">
+        <h2>Shop</h2>
+        <div class="wallet">
+          <span class="chip coin-row"><img id="shop-coin-icon" src="assets/ui/coin.svg" alt=""><span id="shop-coins">0</span></span>
+          <span class="chip gem-row"><img id="shop-gem-icon" src="assets/ui/gem.svg" alt=""><span id="shop-gems">0</span></span>
+        </div>
+      </div>
+      <nav id="shop-tabs" class="tabs"></nav>
+      <div id="shop-body" class="shop-body"></div>
+    </div>
+  </div>
+
+  <!-- Lucky wheel -->
+  <div id="wheel" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Lucky spin">
+    <div class="wheel-wrap">
+      <button class="close" data-close="wheel" aria-label="Close">✕</button>
+      <h2 class="wheel-title">Lucky Spin</h2>
+      <div class="wheel-box">
+        <canvas id="wheel-canvas"></canvas>
+        <button id="wheel-hub" class="wheel-hub" aria-label="Spin">SPIN</button>
+      </div>
+      <button id="btn-spin-go" class="btn play spin-go"></button>
+      <p id="spin-note" class="note"></p>
+    </div>
+  </div>
+
+  <!-- Reward reveal (daily, wheel, purchases) -->
+  <div id="reveal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="reveal-box">
+      <div class="rays" aria-hidden="true"></div>
+      <h2 id="reveal-title">You got</h2>
+      <p id="reveal-sub" class="reveal-sub"></p>
+      <div id="reveal-items" class="reveal-items"></div>
+      <button id="reveal-go" class="btn play reveal-go">COLLECT</button>
+    </div>
+  </div>
+
+  <!-- Checkout stand-in until store billing is connected (see js/billing.js) -->
+  <div id="checkout" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Checkout">
+    <div class="co-box">
+      <div class="co-test">TEST MODE · no real payment</div>
+      <div class="co-title" id="co-title"></div>
+      <div class="co-price" id="co-price"></div>
+      <p class="co-note">Store billing isn't connected yet. Confirming grants the items for free so you can try them.</p>
+      <button id="co-buy" class="btn play">Confirm</button>
+      <button id="co-cancel" class="link-btn">Cancel</button>
     </div>
   </div>
 

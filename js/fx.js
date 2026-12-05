@@ -56,6 +56,35 @@ export function drawGem(g, x, y, s, rot = 0) {
   else g.drawImage(spr, x - s / 2, y - s / 2, s, s);
 }
 
+// Gold coin sprite (embossed star), cached per pixel size
+const coinCache = new Map();
+function coinSprite(px) {
+  px = Math.max(6, Math.round(px));
+  let c = coinCache.get(px); if (c) return c;
+  c = document.createElement('canvas'); c.width = c.height = px;
+  const g = c.getContext('2d'), r = px * 0.46, x = px / 2, y = px / 2;
+  g.beginPath(); g.arc(x, y + r * 0.08, r, 0, Math.PI * 2); g.fillStyle = '#7A4200'; g.fill();
+  const gr = g.createLinearGradient(0, y - r, 0, y + r);
+  gr.addColorStop(0, '#FFF27A'); gr.addColorStop(0.55, '#FFC400'); gr.addColorStop(1, '#E08A00');
+  g.beginPath(); g.arc(x, y, r * 0.94, 0, Math.PI * 2); g.fillStyle = gr; g.fill();
+  g.lineWidth = Math.max(1, r * 0.1); g.strokeStyle = '#8A4B00'; g.stroke();
+  const ig = g.createLinearGradient(0, y - r, 0, y + r); ig.addColorStop(0, '#E89A00'); ig.addColorStop(1, '#FFD93D');
+  g.beginPath(); g.arc(x, y, r * 0.66, 0, Math.PI * 2); g.fillStyle = ig; g.fill();
+  g.lineWidth = Math.max(1, r * 0.07); g.strokeStyle = '#B86E00'; g.stroke();
+  starPath(g, x, y + r * 0.02, r * 0.42, 0.45); g.fillStyle = '#FFF6B8'; g.fill();
+  g.lineWidth = Math.max(0.8, r * 0.05); g.strokeStyle = '#B86E00'; g.stroke();
+  g.beginPath(); g.arc(x, y, r * 0.8, Math.PI * 1.1, Math.PI * 1.45); g.lineWidth = r * 0.12; g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.stroke();
+  coinCache.set(px, c);
+  return c;
+}
+// spin: 0..1 horizontal squash for a flipping coin
+export function drawCoin(g, x, y, s, spin = 1) {
+  if (s <= 1) return;
+  const spr = coinSprite(s * (devicePixelRatio || 1));
+  const w = s * Math.max(0.12, Math.abs(spin));
+  g.drawImage(spr, x - w / 2, y - s / 2, w, s);
+}
+
 export class FX {
   constructor(canvas, font) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.font = font;
@@ -83,6 +112,14 @@ export class FX {
     for (let i = 0; i < n && this.parts.length < MAX; i++) {
       const a = rand(0, Math.PI * 2), sp = rand(speed * 0.2, speed);
       this.parts.push({ kind: 'star', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 0, drag: 3, life: 1, decay: rand(1.4, 2.2), size: size * rand(0.5, 1.1), color, rot: rand(0, 6), vr: rand(-4, 4) });
+    }
+  }
+  // flame + smoke puffs (rocket exhaust, bomb blast)
+  fire(x, y, n = 3, size = 10, vx = 0, vy = 0, spread = 80) {
+    for (let i = 0; i < n && this.parts.length < MAX; i++) {
+      const hot = Math.random() < 0.6;
+      this.parts.push({ kind: 'dust', x: x + rand(-3, 3), y: y + rand(-3, 3), vx: vx + rand(-spread, spread), vy: vy + rand(-spread, spread) - (hot ? 0 : 40), g: 0, drag: 4,
+        life: hot ? 0.55 : 0.8, decay: rand(1.6, 2.6), size: size * rand(0.5, 1), color: hot ? pick(['rgba(255,236,120,0.95)', 'rgba(255,170,40,0.9)', 'rgba(255,90,20,0.85)']) : 'rgba(120,120,150,0.45)', rot: 0 });
     }
   }
   dust(x, y, n = 3, size = 6) {
@@ -124,9 +161,9 @@ export class FX {
   beam(x, y, w, h, color = '#FFFFFF', delay = 0) { this.beams.push({ x, y, w, h, color, t: -delay, dur: 0.42 }); }
 
   // Reward gem: pops out of (x0,y0), hovers, then zips into (x1,y1)
-  gem(x0, y0, x1, y1, { delay = 0, size = 26, onArrive } = {}) {
+  gem(x0, y0, x1, y1, { delay = 0, size = 26, onArrive, kind = 'gem' } = {}) {
     const a = rand(-Math.PI, 0), sp = rand(120, 260);
-    this.gems.push({ x: x0, y: y0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, x1, y1, t: -delay, size, rot: rand(-0.6, 0.6), onArrive, phase: 0, trail: [] });
+    this.gems.push({ x: x0, y: y0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, x1, y1, t: -delay, size, rot: rand(-0.6, 0.6), onArrive, phase: 0, trail: [], kind });
   }
 
   // praise text. level 0..3 controls size + glow
@@ -216,9 +253,10 @@ export class FX {
         m.x += m.vx * dt; m.y += m.vy * dt;
         const s = m.size * easeOutBack(Math.min(1, m.t / 0.25));
         g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.5;
-        const gr = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, s); gr.addColorStop(0, 'rgba(120,230,255,0.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        const gr = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, s); gr.addColorStop(0, m.kind === 'coin' ? 'rgba(255,210,60,0.8)' : 'rgba(120,230,255,0.8)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
         g.fillStyle = gr; g.fillRect(m.x - s, m.y - s, s * 2, s * 2); g.restore();
-        drawGem(g, m.x, m.y, s, Math.sin(m.t * 6 + m.rot) * 0.25);
+        if (m.kind === 'coin') drawCoin(g, m.x, m.y, s, Math.cos(m.t * 9 + m.rot * 5));
+        else drawGem(g, m.x, m.y, s, Math.sin(m.t * 6 + m.rot) * 0.25);
         if (m.t > 0.5) { m.phase = 1; m.t0 = m.t; m.sx = m.x; m.sy = m.y; }
         return true;
       }
@@ -230,15 +268,16 @@ export class FX {
       g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
       for (let i = 1; i < m.trail.length; i++) {
         const q = i / m.trail.length;
-        g.strokeStyle = `rgba(140,235,255,${q * 0.7})`; g.lineWidth = m.size * 0.45 * q;
+        g.strokeStyle = m.kind === 'coin' ? `rgba(255,200,60,${q * 0.7})` : `rgba(140,235,255,${q * 0.7})`; g.lineWidth = m.size * 0.45 * q;
         g.beginPath(); g.moveTo(m.trail[i - 1][0], m.trail[i - 1][1]); g.lineTo(m.trail[i][0], m.trail[i][1]); g.stroke();
       }
       g.restore();
-      drawGem(g, x, y, m.size * (1 - 0.35 * e), 0);
+      if (m.kind === 'coin') drawCoin(g, x, y, m.size * (1 - 0.35 * e), Math.cos(m.t * 12));
+      else drawGem(g, x, y, m.size * (1 - 0.35 * e), 0);
       if (k >= 1) {
         m.onArrive && m.onArrive();
-        this.ring(m.x1, m.y1, 26, 'rgba(140,235,255,0.9)', 4, 0.35);
-        this.sparkle(m.x1, m.y1, 2, 9, '#CFF8FF', 120);
+        this.ring(m.x1, m.y1, 26, m.kind === 'coin' ? 'rgba(255,214,90,0.95)' : 'rgba(140,235,255,0.9)', 4, 0.35);
+        this.sparkle(m.x1, m.y1, 2, 9, m.kind === 'coin' ? '#FFF3B0' : '#CFF8FF', 120);
         return false;
       }
       return true;

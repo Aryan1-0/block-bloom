@@ -13,11 +13,12 @@ export function adsAvailable() {
   return true; // a real provider would report whether an ad is loaded and ready
 }
 
-export function showRewardedAd() {
+export function showRewardedAd(label = 'Claim Reward') {
   return new Promise((resolve) => {
     const box = $('adbreak'), count = $('ad-count'), bar = $('ad-bar'), close = $('ad-close');
     box.classList.remove('hidden');
     close.classList.add('hidden');
+    close.textContent = label;
     const t0 = performance.now();
     let raf = 0;
     const step = () => {

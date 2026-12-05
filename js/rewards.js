@@ -22,13 +22,19 @@ export const ACHIEVEMENTS = [
   { id: 'lines500',    title: 'Line Machine',    desc: 'Clear 500 lines in total',         gems: 80 },
 ];
 
-let R = { gems: 0, ach: {}, themes: { classic: true }, theme: 'classic' };
+let R = {
+  gems: 0, coins: 0, ach: {}, themes: { classic: true }, theme: 'classic',
+  items: { hammer: 1, bomb: 1, rocket: 1, shuffle: 1 }, // a starter of each so players discover them
+  daily: { last: '', streak: 0 },   // daily reward calendar
+  spins: { day: '', used: 0 },      // free wheel spins used today
+  adCoins: { day: '', used: 0 },    // free coin ads watched today
+};
 let onUnlock = () => {};
 
 export async function initRewards(cb) {
   onUnlock = cb || onUnlock;
   const saved = await store.loadRewards();
-  if (saved) R = { ...R, ...saved, themes: { classic: true, ...(saved.themes || {}) } };
+  if (saved) R = { ...R, ...saved, themes: { classic: true, ...(saved.themes || {}) }, items: { ...R.items, ...(saved.items || {}) } };
   return R;
 }
 export const rewards = () => R;
@@ -36,6 +42,44 @@ const save = () => store.saveRewards(R);
 
 export function addGems(n) { if (n > 0) { R.gems += n; save(); } }
 export function spendGems(n) { if (n <= 0 || R.gems < n) return false; R.gems -= n; save(); return true; }
+export function addCoins(n) { if (n > 0) { R.coins += n; save(); } }
+export function spendCoins(n) { if (n <= 0 || R.coins < n) return false; R.coins -= n; save(); return true; }
+export function addItem(id, n = 1) { R.items[id] = (R.items[id] || 0) + n; save(); }
+export function useItem(id) { if (!(R.items[id] > 0)) return false; R.items[id]--; save(); return true; }
+// grant a bundle: { coins, gems, items: { bomb: 2, ... } }
+export function grant(b) {
+  if (b.coins) R.coins += b.coins;
+  if (b.gems) R.gems += b.gems;
+  for (const [k, v] of Object.entries(b.items || {})) R.items[k] = (R.items[k] || 0) + v;
+  save();
+}
+
+// ---- once-a-day things (local calendar day) ----
+export const today = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return today(d); };
+export const dailyReady = () => R.daily.last !== today();
+// which day of the 7-day calendar is next (0..6); a missed day restarts the streak
+export function dailyIndex() {
+  if (!dailyReady()) return (R.daily.streak - 1) % 7;
+  return R.daily.last === yesterday() ? R.daily.streak % 7 : 0;
+}
+export function claimDaily() {
+  if (!dailyReady()) return -1;
+  const i = dailyIndex();
+  R.daily = { last: today(), streak: i === 0 ? 1 : R.daily.streak + 1 };
+  save();
+  return i;
+}
+function perDay(key, limit) {
+  if (R[key].day !== today()) R[key] = { day: today(), used: 0 };
+  return Math.max(0, limit - R[key].used);
+}
+export const freeSpinsLeft = (limit) => perDay('spins', limit);
+export function useFreeSpin(limit) { if (perDay('spins', limit) <= 0) return false; R.spins.used++; save(); return true; }
+export const adCoinsLeft = (limit) => perDay('adCoins', limit);
+export function useAdCoins(limit) { if (perDay('adCoins', limit) <= 0) return false; R.adCoins.used++; save(); return true; }
+export function resetDailyForTest() { R.daily.last = ''; R.spins = { day: '', used: 0 }; R.adCoins = { day: '', used: 0 }; save(); }
+
 export function unlock(id) {
   if (R.ach[id]) return false;
   const a = ACHIEVEMENTS.find((x) => x.id === id);

@@ -2,10 +2,11 @@
 import { BLOCK_COLORS, UI, THEMES, blockSprite, roundRect, setTheme, themeColors } from './palette.js';
 import { SHAPES, randomPiece, difficulty } from './pieces.js';
 import { sfx, unlockAudio, setSoundEnabled, setMusicEnabled, setHaptics, buzz, duck } from './audio.js';
-import { FX } from './fx.js';
+import { FX, drawCoin } from './fx.js';
 import * as store from './storage.js';
 import * as rw from './rewards.js';
 import { showRewardedAd, adsAvailable } from './ads.js';
+import { initShop, openShop, openWheel, refreshShop, refreshBadges, ITEMS, ITEM_ORDER } from './shop.js';
 
 let N = 8; // grid size, set from settings (6..15)
 const $ = (id) => document.getElementById(id);
@@ -21,6 +22,13 @@ let best = 0, bestAtStart = 0, newRecordShown = false;
 // revive: once per game, when no piece fits, the player can pay gems or watch an ad to clear room
 const REVIVE_COST = 50, REVIVE_SECONDS = 8, REVIVES_PER_GAME = 1;
 let stuck = false, revivesUsed = 0, reviveTimer = 0, reviveEnd = 0;
+// coins: some dealt pieces carry a coin on one block; clear that block to collect it
+const COIN_CHANCE = 0.3, COIN_VALUE = 10;
+let coinCells = [];
+// power-ups
+let armed = null, aim = null, hover = null, pwBusy = false, pfx = [], trayOut = 0, rescue = false;
+const pwImg = {};
+for (const id of ['hammer', 'bomb', 'rocket', 'shuffle', 'coin']) { pwImg[id] = new Image(); pwImg[id].src = `assets/ui/${id}.svg`; }
 let settings = store.loadSettings();
 N = Math.min(15, Math.max(6, settings.gridSize | 0 || 8));
 let stats = store.loadStats();
@@ -33,6 +41,7 @@ let drag = null, returning = null;
 let clearing = [], pops = [];
 let overT0 = 0, dealT0 = 0;
 let dispScore = 0, dispGems = 0, pendingGems = 0; // pendingGems: earned but still flying
+let pendingCoins = 0, shownCoins = -1;
 let shake = 0, lastSnapKey = '', lastShownScore = -1;
 
 // ---------- helpers ----------
@@ -135,13 +144,15 @@ function applyLevel(announce) {
   }
 }
 function deal(t) {
-  tray = t; dealT0 = now();
+  tray = t.map((p) => (p && p.coin == null && !tutorial && Math.random() < COIN_CHANCE ? { ...p, coin: Math.floor(Math.random() * shapeOf(p).cells.length) } : p));
+  dealT0 = now();
   [0, 1, 2].forEach((i) => sfx.deal(i));
 }
 
 // ---------- lifecycle ----------
 function newGame() {
-  board = new Array(N * N).fill(0);
+  board = new Array(N * N).fill(0); coinCells = new Array(N * N).fill(0);
+  disarm();
   score = 0; combo = 0; sinceClear = 0; over = false; gemsThisGame = 0;
   closeRevive(); revivesUsed = 0;
   dispScore = 0; bestAtStart = best; newRecordShown = false;
@@ -156,7 +167,7 @@ function newGame() {
 
 function startTutorial() {
   // A nearly-finished bottom row and a 2-block piece that completes it: instant first win.
-  board = new Array(N * N).fill(0);
+  board = new Array(N * N).fill(0); coinCells = new Array(N * N).fill(0);
   for (let c = 0; c < N - 2; c++) board[idx(N - 1, c)] = 1 + (c % 7);
   board[idx(N - 2, 0)] = 6; board[idx(N - 2, 1)] = 6; board[idx(N - 3, 0)] = 6; // leftovers, so the first clear isn't a "perfect"
   tray = null;
@@ -184,12 +195,13 @@ function finishTutorial(msg) {
 
 function persist() {
   if (over) { store.clearState(); return; }
-  store.saveState({ v: 1, n: N, board, tray, score, combo, sinceClear, bestAtStart, gemsThisGame, revivesUsed });
+  store.saveState({ v: 1, n: N, board, tray, score, combo, sinceClear, bestAtStart, gemsThisGame, revivesUsed, coins: coinCells.reduce((a, v, i) => (v ? a.concat(i) : a), []) });
 }
 function restore() {
   const s = store.loadState();
   if (!s || s.v !== 1 || (s.n || 8) !== N || !Array.isArray(s.board) || s.board.length !== N * N) return false;
-  board = s.board; tray = s.tray; score = s.score | 0; combo = s.combo | 0; sinceClear = s.sinceClear | 0;
+  board = s.board; tray = s.tray;
+  coinCells = new Array(N * N).fill(0); (s.coins || []).forEach((i) => { if (board[i]) coinCells[i] = 1; }); score = s.score | 0; combo = s.combo | 0; sinceClear = s.sinceClear | 0;
   gemsThisGame = s.gemsThisGame | 0; revivesUsed = s.revivesUsed | 0;
   bestAtStart = s.bestAtStart ?? best; over = false; dispScore = score;
   if (score > best) { best = score; store.saveBest(best); }
@@ -205,6 +217,7 @@ function place(slot, r0, c0) {
   const shape = shapeOf(piece);
   const t = now();
   const { ix, iy, cell } = L;
+  shape.cells.forEach(([r, c], k) => { if (piece.coin === k) coinCells[idx(r0 + r, c0 + c)] = 1; });
   for (const [r, c] of shape.cells) {
     board[idx(r0 + r, c0 + c)] = piece.color;
     pops.push({ r: r0 + r, c: c0 + c, t0: t, color: piece.color });
@@ -283,13 +296,17 @@ function checkStuck() {
 }
 
 // ---------- revive ----------
+const ownsPower = () => ITEM_ORDER.some((k) => rw.rewards().items[k] > 0);
 function outOfMoves() {
-  if (over || stuck) return;
-  if (revivesUsed < REVIVES_PER_GAME && score > 0 && !tutorial) offerRevive();
+  if (over || stuck || pwBusy) return;
+  rescue = false; $('powerbar').classList.remove('rescue');
+  const canRevive = revivesUsed < REVIVES_PER_GAME && score > 0 && !tutorial;
+  const hasPw = !tutorial && ownsPower();
+  if (canRevive || hasPw) offerRevive(canRevive, hasPw);
   else triggerGameOver();
 }
-function offerRevive() {
-  stuck = true; setTip(''); combo = 0; updateHud();
+function offerRevive(canRevive = true, hasPw = false) {
+  stuck = true; disarm(); setTip(''); combo = 0; updateHud();
   sfx.invalid(); buzz([30, 50, 30]); shake = 8;
   setTimeout(() => {
     if (!stuck) return;
@@ -297,6 +314,12 @@ function offerRevive() {
     $('revive-cost').textContent = REVIVE_COST;
     refreshReviveGems();
     $('btn-revive-ad').disabled = !adsAvailable();
+    $('btn-revive-gems').classList.toggle('hidden', !canRevive);
+    $('btn-revive-ad').classList.toggle('hidden', !canRevive);
+    $('btn-revive-pw').classList.toggle('hidden', !hasPw);
+    $('revive-pw-have').innerHTML = ITEM_ORDER.filter((k) => rw.rewards().items[k] > 0).slice(0, 3)
+      .map((k) => `<img src="${ITEMS[k].icon}" alt="">${rw.rewards().items[k]}`).join(' ');
+    $('revive-sub-txt').textContent = canRevive ? 'Revive to clear room on the board' : 'Use a power-up to clear room on the board';
     show('revive');
     startReviveClock(REVIVE_SECONDS * 1000);
   }, 650);
@@ -370,29 +393,233 @@ $('btn-revive-ad').addEventListener('click', async () => {
   sfx.click();
   const left = pauseReviveClock();
   hide('revive');
-  const ok = await showRewardedAd();
+  const ok = await showRewardedAd('Claim Revive');
   if (!stuck) return;
   if (ok) doRevive('ad');
   else { show('revive'); startReviveClock(Math.max(left, 3000)); }
 });
 $('btn-revive-skip').addEventListener('click', () => { sfx.click(); declineRevive(); });
+$('btn-revive-pw').addEventListener('click', () => {
+  unlockAudio();
+  if (!stuck) return;
+  sfx.click(); closeRevive();
+  rescue = true; $('powerbar').classList.add('rescue');
+  setTip('Pick a power-up to make room!');
+});
+
+// ---------- power-ups ----------
+const PW_TIP = { hammer: 'Tap a block to smash it', bomb: 'Tap where to drop the bomb', rocket: 'Tap a row to launch the rocket' };
+function buildPowerbar() {
+  const bar = $('powerbar');
+  bar.innerHTML = ITEM_ORDER.map((id) => `<button class="pw" data-pw="${id}" aria-label="${ITEMS[id].name}"><span class="pw-ico"><img src="${ITEMS[id].icon}" alt=""></span><i class="n"></i></button>`).join('');
+  bar.addEventListener('click', (e) => { const b = e.target.closest('.pw'); if (b) tapPower(b.dataset.pw); });
+  refreshItems();
+}
+function refreshItems() {
+  const R = rw.rewards();
+  document.querySelectorAll('.pw').forEach((b) => {
+    const n = R.items[b.dataset.pw] || 0;
+    b.querySelector('.n').textContent = n > 99 ? '99+' : n || '+';
+    b.classList.toggle('empty', !n);
+    b.classList.toggle('armed', armed === b.dataset.pw);
+  });
+  $('powerbar').classList.toggle('aiming', !!armed);
+}
+function tapPower(id) {
+  unlockAudio();
+  if (over || stuck || pwBusy || drag) return;
+  if (tutorial) { setTip('Finish the tutorial first!'); return; }
+  if (!(rw.rewards().items[id] > 0)) { sfx.click(); disarm(); openShop('items', id); return; }
+  if (armed === id) { sfx.click(); disarm(); return; }
+  if (id === 'shuffle') { armed = null; usePower('shuffle'); return; }
+  armed = id; aim = null; hover = null; sfx.arm(); buzz(10);
+  setTip(PW_TIP[id]); refreshItems();
+}
+function disarm() {
+  if (!armed) return;
+  armed = null; aim = null; hover = null; setTip(rescue ? 'Pick a power-up to make room!' : ''); refreshItems();
+}
+function pwCells(id, r, c) {
+  const out = [];
+  if (id === 'hammer') out.push([r, c]);
+  else if (id === 'bomb') { for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) { const rr = r + dr, cc = c + dc; if (rr >= 0 && cc >= 0 && rr < N && cc < N) out.push([rr, cc]); } }
+  else if (id === 'rocket') for (let cc = 0; cc < N; cc++) out.push([r, cc]);
+  return out;
+}
+const pwValid = (id, r, c) => pwCells(id, r, c).some(([rr, cc]) => board[idx(rr, cc)]);
+function cellAt(x, y) {
+  const c = Math.floor((x - L.ix) / L.cell), r = Math.floor((y - L.iy) / L.cell);
+  return r >= 0 && c >= 0 && r < N && c < N ? { r, c } : null;
+}
+function usePower(id, r, c) {
+  if (!rw.useItem(id)) return;
+  armed = null; aim = null; hover = null; setTip(''); refreshItems(); refreshShop();
+  pwBusy = true; combo = 0; updateHud();
+  const t = now();
+  const btn = document.querySelector(`.pw[data-pw="${id}"]`);
+  if (btn) { btn.classList.remove('fire'); void btn.offsetWidth; btn.classList.add('fire'); }
+  const finish = (ms) => setTimeout(() => {
+    pwBusy = false; rescue = false; $('powerbar').classList.remove('rescue');
+    updateHud(); persist(); checkStuck();
+  }, ms);
+  if (id === 'shuffle') {
+    trayOut = t; sfx.shuffle(); buzz([10, 20, 10]);
+    for (let i = 0; i < 3; i++) {
+      const p = view(W * (i + 0.5) / 3, L.trayY + L.trayH / 2);
+      fx.sparkle(p.x, p.y, 10, L.tCell * 0.9, '#E6D2FF', 280);
+      fx.ring(p.x, p.y, L.tCell * 2.6, 'rgba(200,160,255,0.9)', 6, 0.45);
+    }
+    setTimeout(() => { trayOut = 0; deal(newTray()); persist(); }, 300);
+    finish(480);
+    return;
+  }
+  pfx.push({ id, r, c, t0: t, hit: false, next: 0 });
+  if (id === 'hammer') { sfx.arm(); finish(800); }
+  else if (id === 'bomb') { sfx.fuse(); finish(1300); }
+  else if (id === 'rocket') { finish(1200); }
+}
+// power-up animations, drawn on top of the board; the actual clears happen on impact frames
+function runPowerFx(t) {
+  const { ix, iy, cell } = L;
+  pfx = pfx.filter((p) => {
+    const ms = t - p.t0;
+    const cx = ix + (p.c + 0.5) * cell, cy = iy + (p.r + 0.5) * cell;
+    if (p.id === 'hammer') {
+      const S = cell * 2.2, px = cx + 0.456 * S, py = cy + 0.54 * S;
+      let a, alpha = 1;
+      if (ms < 180) { a = 0.25 + 0.7 * easeOut(ms / 180); alpha = Math.min(1, ms / 80); }
+      else if (ms < 290) a = 0.95 * (1 - Math.pow((ms - 180) / 110, 2));
+      else if (ms < 460) a = 0.25 * Math.sin(Math.PI * (ms - 290) / 170);
+      else { a = 0; alpha = Math.max(0, 1 - (ms - 460) / 300); }
+      if (!p.hit && ms >= 290) {
+        p.hit = true;
+        const k = idx(p.r, p.c), col = BLOCK_COLORS[board[k]] || BLOCK_COLORS[1];
+        score += clearCells([{ r: p.r, c: p.c, delay: 0 }], t);
+        const q = view(cx, cy);
+        fx.burst(q.x, q.y, col.base, 14, cell * 0.45, 560);
+        fx.ring(q.x, q.y, cell * 1.8, 'rgba(255,255,255,0.95)', 7, 0.4);
+        fx.dust(q.x, q.y + cell * 0.4, 8, cell * 0.28);
+        fx.sparkle(q.x, q.y, 6, cell * 0.5, '#FFF3B0', 240);
+        shake = 11; sfx.smash(); buzz([35, 20, 45]);
+      }
+      if (p.hit && ms < 420) { // impact flash
+        const k = (ms - 290) / 130;
+        g.save(); g.globalCompositeOperation = 'lighter';
+        const gr = g.createRadialGradient(cx, cy, 0, cx, cy, cell * 1.3);
+        gr.addColorStop(0, `rgba(255,255,255,${0.9 * (1 - k)})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = gr; g.fillRect(cx - cell * 1.3, cy - cell * 1.3, cell * 2.6, cell * 2.6); g.restore();
+      }
+      g.save(); g.globalAlpha = alpha; g.translate(px, py); g.rotate(a);
+      g.shadowColor = 'rgba(0,0,0,0.4)'; g.shadowBlur = 12; g.shadowOffsetY = 6;
+      if (pwImg.hammer.complete) g.drawImage(pwImg.hammer, -0.78 * S, -0.83 * S, S, S);
+      g.restore();
+      return ms < 780;
+    }
+    if (p.id === 'bomb') {
+      const S = cell * 2, ox = 0.4375 * S, oy = 0.594 * S; // bomb body center inside the sprite
+      const FUSE = 1080;
+      if (ms < FUSE) {
+        // danger zone
+        const pulse = 0.5 + 0.5 * Math.sin(ms / (ms > 700 ? 45 : 90));
+        g.save(); g.globalCompositeOperation = 'lighter';
+        for (const [rr, cc] of pwCells('bomb', p.r, p.c)) {
+          g.fillStyle = `rgba(255,${90 - pulse * 60},40,${0.12 + pulse * 0.22 * Math.min(1, ms / 400)})`;
+          roundRect(g, ix + cc * cell + 2, iy + rr * cell + 2, cell - 4, cell - 4, cell * 0.16); g.fill();
+        }
+        g.restore();
+        let y = cy, sx = 1, sy = 1;
+        if (ms < 340) { const k = ms / 340; y = cy - L.size * 0.55 * (1 - k * k); }
+        else if (ms < 460) { const k = (ms - 340) / 120; sx = 1.18 - 0.18 * easeOutBack(k); sy = 0.78 + 0.22 * easeOutBack(k); }
+        else { const k = (ms - 460) / (FUSE - 460); sx = sy = 1 + 0.12 * k * (0.5 + 0.5 * Math.sin(ms / 35)); }
+        if (ms >= 340 && !p.landed) { p.landed = true; shake = 5; sfx.place(9); buzz(20); const q = view(cx, cy + cell * 0.5); fx.dust(q.x, q.y, 8, cell * 0.3); }
+        // shadow
+        const sh = Math.min(1, ms / 340);
+        g.save(); g.fillStyle = `rgba(0,0,0,${0.35 * sh})`; g.beginPath(); g.ellipse(cx, cy + cell * 0.55, cell * 0.6 * sh, cell * 0.18 * sh, 0, 0, Math.PI * 2); g.fill(); g.restore();
+        g.save(); g.translate(cx, y + cell * 0.3); g.scale(sx, sy);
+        if (pwImg.bomb.complete) g.drawImage(pwImg.bomb, -ox, -oy - cell * 0.3, S, S);
+        if (ms > 460) { // heating up
+          const heat = (ms - 460) / (FUSE - 460);
+          g.globalCompositeOperation = 'lighter';
+          const gr = g.createRadialGradient(0, -cell * 0.3, 0, 0, -cell * 0.3, S * 0.4);
+          gr.addColorStop(0, `rgba(255,60,30,${heat * 0.8})`); gr.addColorStop(1, 'rgba(255,0,0,0)');
+          g.fillStyle = gr; g.fillRect(-S / 2, -S / 2 - cell * 0.3, S, S);
+        }
+        g.restore();
+        // fuse sparks
+        const fp = view(cx - ox * sx + 0.8125 * S * sx, y + cell * 0.3 - (oy + cell * 0.3) * sy + 0.11 * S * sy);
+        fx.fire(fp.x, fp.y, 1, cell * 0.22, 0, -40, 50);
+        if (Math.random() < 0.5) fx.sparkle(fp.x, fp.y, 1, cell * 0.25, '#FFE15A', 140);
+        return true;
+      }
+      if (!p.hit) {
+        p.hit = true;
+        const list = pwCells('bomb', p.r, p.c).map(([rr, cc]) => ({ r: rr, c: cc, delay: Math.hypot(rr - p.r, cc - p.c) * 45 }));
+        score += clearCells(list, t) * 2;
+        const q = view(cx, cy);
+        fx.glow(q.x, q.y, cell * 4.5, 'rgba(255,170,40,0.9)', 0.75);
+        fx.ring(q.x, q.y, cell * 3.2, 'rgba(255,245,190,0.95)', 14, 0.45);
+        fx.ring(q.x, q.y, cell * 5.5, 'rgba(255,120,40,0.75)', 9, 0.8);
+        fx.fire(q.x, q.y, 46, cell * 0.95, 0, 0, cell * 10);
+        fx.burst(q.x, q.y, '#2A2F55', 10, cell * 0.3, 800);
+        fx.sparkle(q.x, q.y, 10, cell * 0.6, '#FFE15A', 420);
+        flash(); shake = 22; sfx.boom(); duck(900); buzz([70, 30, 90]);
+      }
+      return ms < FUSE + 300;
+    }
+    if (p.id === 'rocket') {
+      const S = cell * 2.3, WIND = 260, FLY = 620;
+      const x0 = ix - cell * 0.6, x1 = ix + N * cell + cell * 2;
+      let x = x0, jit = 0;
+      if (ms < WIND) jit = (Math.random() - 0.5) * cell * 0.08 * (ms / WIND);
+      else {
+        const k = Math.min(1, (ms - WIND) / FLY);
+        x = x0 + (x1 - x0) * Math.pow(k, 1.5);
+        if (!p.launched) {
+          p.launched = true; sfx.whoosh(); shake = 7; buzz([20, 20, 30]);
+          const q = view(ix + cell * N / 2, cy); fx.beam(q.x, q.y, cell * N + cell, cell * 1.1, 'rgba(160,230,255,0.9)');
+        }
+        // clear each block as the nose passes it
+        while (p.next < N && x + S * 0.3 >= ix + (p.next + 0.5) * cell) {
+          const c = p.next++, k2 = idx(p.r, c), col = BLOCK_COLORS[board[k2]];
+          if (board[k2]) {
+            score += clearCells([{ r: p.r, c, delay: 0 }], t) * 2;
+            const q = view(ix + (c + 0.5) * cell, cy);
+            fx.burst(q.x, q.y, col.base, 7, cell * 0.35, 520); sfx.spinTick(0.6);
+          }
+        }
+      }
+      const tail = view(x - S * 0.4, cy + jit);
+      fx.fire(tail.x, tail.y, ms < WIND ? 1 : 3, cell * (ms < WIND ? 0.3 : 0.5), ms < WIND ? -60 : -420, 0, 45);
+      g.save(); g.translate(x, cy + jit); g.rotate(Math.PI / 4);
+      g.shadowColor = 'rgba(80,200,255,0.6)'; g.shadowBlur = 16;
+      if (pwImg.rocket.complete) g.drawImage(pwImg.rocket, -S / 2, -S / 2, S, S);
+      g.restore();
+      return ms < WIND + FLY + 60;
+    }
+    return false;
+  });
+}
 
 // ---------- test tools: only on localhost or with ?dev=1 in the address ----------
 if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearchParams(location.search).has('dev')) {
   const bar = document.createElement('div');
   bar.className = 'devbar';
-  bar.innerHTML = '<span>TEST</span><button data-dev="gems">+100 Gems</button><button data-dev="fill">Fill Board</button>';
+  bar.innerHTML = '<span>TEST</span><button data-dev="gems">+100 Gems</button><button data-dev="coins">+1000 Coins</button><button data-dev="fill">Fill Board</button><button data-dev="daily">Reset Daily</button>';
   document.body.appendChild(bar);
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.dev === 'gems') {
       rw.addGems(100); dispGems = rw.rewards().gems; $('gems').textContent = dispGems.toLocaleString(); bumpGems(); sfx.coin();
       renderThemes(); updateGemLine(); if (stuck) refreshReviveGems();
+    } else if (b.dataset.dev === 'coins') {
+      rw.addCoins(1000); bumpWallet('coins'); sfx.coin(); refreshShop();
+    } else if (b.dataset.dev === 'daily') {
+      rw.resetDailyForTest(); refreshShop(); refreshBadges(); sfx.click(); setTip('Daily reward, spins and ads reset'); setTimeout(() => setTip(''), 1500);
     } else if (b.dataset.dev === 'fill') {
       if (over || stuck) return;
       if (tutorial) finishTutorial('');
       // fill everything except isolated single holes, and deal pieces too big for them -> stuck
-      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) board[idx(r, c)] = (2 * r + c) % 5 === 0 ? 0 : 1 + ((r + c) % 7);
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { board[idx(r, c)] = (2 * r + c) % 5 === 0 ? 0 : 1 + ((r + c) % 7); coinCells[idx(r, c)] = board[idx(r, c)] && (r * 3 + c) % 11 === 0 ? 1 : 0; }
       if (score === 0) score = 50; // revive is only offered once you have a score
       deal([{ shape: 9, color: 2 }, { shape: 1, color: 5 }, { shape: 3, color: 7 }]);
       updateHud(); persist(); checkStuck();
@@ -405,18 +632,32 @@ function clearLines(rows, cols, cr, cc, t) {
   const set = new Map();
   rows.forEach((r) => { for (let c = 0; c < N; c++) set.set(idx(r, c), [r, c]); });
   cols.forEach((c) => { for (let r = 0; r < N; r++) set.set(idx(r, c), [r, c]); });
-  for (const [k, [r, c]] of set) {
-    if (!board[k]) continue; // revive clears partly empty lines
-    const d = Math.hypot(r - cr, c - cc);
-    clearing.push({ r, c, color: BLOCK_COLORS[board[k]], t0: t, delay: d * 30 });
-    board[k] = 0;
-  }
+  clearCells([...set.values()].map(([r, c]) => ({ r, c, delay: Math.hypot(r - cr, c - cc) * 30 })), t);
   // light beams along cleared lines + shockwave
   rows.forEach((r) => { const p = view(ix + cell * N / 2, iy + (r + 0.5) * cell); fx.beam(p.x, p.y, cell * N + cell, cell, 'rgba(255,255,255,0.9)'); });
   cols.forEach((c) => { const p = view(ix + (c + 0.5) * cell, iy + cell * N / 2); fx.beam(p.x, p.y, cell, cell * N + cell, 'rgba(255,255,255,0.9)'); });
   const p = view(ix + cc * cell, iy + cr * cell);
   fx.ring(p.x, p.y, cell * 4, 'rgba(255,255,255,0.8)', 8, 0.55);
   if (rows.length + cols.length >= 2) fx.ring(p.x, p.y, cell * 7, 'rgba(255,214,90,0.7)', 10, 0.75);
+}
+
+// Removes blocks with the pop animation; coins on them fly to the coin counter. Returns blocks removed.
+function clearCells(list, t) {
+  const got = [];
+  let n = 0;
+  for (const { r, c, delay } of list) {
+    const k = idx(r, c);
+    if (!board[k]) continue; // revive and power-ups can hit empty cells
+    clearing.push({ r, c, color: BLOCK_COLORS[board[k]], t0: t, delay, coin: coinCells[k] });
+    if (coinCells[k]) { coinCells[k] = 0; got.push({ r, c, delay }); }
+    board[k] = 0; n++;
+  }
+  if (got.length) {
+    const amount = got.length * COIN_VALUE;
+    rw.addCoins(amount); pendingCoins += amount;
+    got.forEach(({ r, c, delay }) => walletFly('coins', [view(L.ix + (c + 0.5) * L.cell, L.iy + (r + 0.5) * L.cell)], COIN_VALUE, (delay + 200) / 1000, L.cell * 0.7));
+  }
+  return n;
 }
 
 // Gems pop out of the cleared lines, hang for a beat, then zip into the gem counter.
@@ -427,32 +668,60 @@ function flyGems(n, rows, cols) {
   cols.forEach((c) => { for (let r = 1; r < N; r += 2) srcs.push(view(ix + (c + 0.5) * cell, iy + (r + 0.5) * cell)); });
   srcs.sort(() => Math.random() - 0.5);
   pendingGems += n;
-  gemsTo(srcs, n, 0.25, cell * 0.62);
+  walletFly('gems', srcs, n, 0.25, cell * 0.62);
 }
-function gemsTo(srcs, amount, delay = 0, size = 26) {
-  const target = $('gem-icon').getBoundingClientRect();
+const shopOpen = () => !$('shop').classList.contains('hidden');
+function walletIcon(kind) { return $(shopOpen() ? (kind === 'coins' ? 'shop-coin-icon' : 'shop-gem-icon') : (kind === 'coins' ? 'coin-icon' : 'gem-icon')); }
+// Currency already added to the wallet (and to pendingX) flies from srcs into its counter.
+function walletFly(kind, srcs, amount, delay = 0, size = 26) {
+  const target = walletIcon(kind).getBoundingClientRect();
   const tx = target.left + target.width / 2, ty = target.top + target.height / 2;
-  const count = Math.min(amount, 12);
+  const count = Math.max(1, Math.min(amount, kind === 'coins' ? 10 : 12));
   const share = Math.floor(amount / count);
   let left = amount;
   for (let i = 0; i < count; i++) {
     const add = i === count - 1 ? left : share; left -= add;
     const s = srcs[i % srcs.length];
     fx.gem(s.x, s.y, tx, ty, {
-      delay: delay + i * 0.06, size,
+      delay: delay + i * 0.06, size, kind: kind === 'coins' ? 'coin' : 'gem',
       onArrive: () => {
-        pendingGems = Math.max(0, pendingGems - add);
-        dispGems = Math.min(rw.rewards().gems, dispGems + add); bumpGems(); sfx.coin();
-        if (i === 0) gemPlus(amount);
+        if (kind === 'coins') pendingCoins = Math.max(0, pendingCoins - add); else pendingGems = Math.max(0, pendingGems - add);
+        bumpWallet(kind); sfx.coin();
+        if (i === 0) walletPlus(kind, amount);
       },
     });
   }
 }
-function gemPlus(n) {
+function walletPlus(kind, n) {
   const el = document.createElement('span');
-  el.className = 'gem-plus'; el.textContent = '+' + n;
-  $('gem-pill').appendChild(el);
+  el.className = 'gem-plus' + (kind === 'coins' ? ' coin' : ''); el.textContent = '+' + n.toLocaleString();
+  (shopOpen() ? walletIcon(kind).parentElement : $(kind === 'coins' ? 'coin-pill' : 'gem-pill')).appendChild(el);
   setTimeout(() => el.remove(), 950);
+}
+function bumpWallet(kind) {
+  const el = shopOpen() ? walletIcon(kind).parentElement : $(kind === 'coins' ? 'coin-pill' : 'gem-pill');
+  el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+}
+// item icons fly from a reward card to their power-up button (or the shop's Power-ups tab)
+function flyItem(id, from, n, delay = 0) {
+  const target = shopOpen() ? document.querySelector('#shop-tabs [data-tab="items"]') : document.querySelector(`.pw[data-pw="${id}"]`);
+  if (!target) { refreshItems(); return; }
+  const tr = target.getBoundingClientRect();
+  const dx = tr.left + tr.width / 2 - from.x, dy = tr.top + tr.height / 2 - from.y;
+  const el = document.createElement('img');
+  el.src = ITEMS[id].icon; el.className = 'fly-item'; el.alt = '';
+  el.style.left = from.x + 'px'; el.style.top = from.y + 'px';
+  document.body.appendChild(el);
+  el.animate([
+    { transform: 'translate(0,0) scale(1) rotate(0)' },
+    { transform: `translate(${dx * 0.1}px, ${dy * 0.1 - 90}px) scale(1.35) rotate(-18deg)`, offset: 0.35 },
+    { transform: `translate(${dx}px, ${dy}px) scale(.45) rotate(25deg)` },
+  ], { duration: 800, delay: delay * 1000, easing: 'cubic-bezier(.45,0,.7,.2)', fill: 'both' }).onfinish = () => {
+    el.remove(); refreshItems(); sfx.coin(); buzz(8);
+    target.classList.remove('bump'); void target.offsetWidth; target.classList.add('bump');
+    const cx = tr.left + tr.width / 2, cy = tr.top + tr.height / 2;
+    fx.ring(cx, cy, 34, 'rgba(255,230,120,0.95)', 5, 0.4); fx.sparkle(cx, cy, 6, 12, '#FFF3B0', 160);
+  };
 }
 
 function triggerGameOver() {
@@ -525,10 +794,7 @@ function setTip(text) {
   el.textContent = text; el.classList.remove('hidden');
   el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
 }
-function bumpGems() {
-  $('gems').textContent = dispGems.toLocaleString();
-  const el = $('gem-pill'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
-}
+function bumpGems() { bumpWallet('gems'); }
 function flash() { const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }
 // New best mid-game: badge under the score + confetti popping out of the crown (doesn't block the board)
 function newBest() {
@@ -568,7 +834,7 @@ function showToast(a) {
   // the trophy's gem prize flies from the card into the counter
   setTimeout(() => {
     const e = el.querySelector('em').getBoundingClientRect();
-    gemsTo([{ x: e.left + 16, y: e.top + e.height / 2 }], a.gems, 0, 24);
+    walletFly('gems', [{ x: e.left + 16, y: e.top + e.height / 2 }], a.gems, 0, 24);
   }, 900);
   setTimeout(() => el.classList.add('out'), 2500);
   setTimeout(() => el.remove(), 2850);
@@ -583,11 +849,15 @@ function layout() {
   W = rect.width; H = rect.height;
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
-  const pad = 12;
-  const size = Math.max(120, Math.min(W - pad * 2, (H - pad * 2) / 1.42, 560));
+  const pad = 10;
+  const pw = Math.round(Math.max(42, Math.min(58, W * 0.125))), side = pw + 10; // power-up column on the left
+  const size = Math.max(120, Math.min(W - pad * 2 - side, (H - pad * 2) / 1.42, 560));
   const bp = size * 0.022;
   const cell = (size - bp * 2) / N;
-  const bx = (W - size) / 2, by = pad;
+  const bx = Math.max(pad + side, (W - size) / 2), by = pad;
+  const bar = $('powerbar');
+  bar.style.left = (bx - side) + 'px'; bar.style.top = by + 'px'; bar.style.width = pw + 'px'; bar.style.height = size + 'px';
+  bar.style.setProperty('--pw', Math.min(pw, (size - 30) / 4) + 'px');
   const trayY = by + size + 8;
   const trayH = H - trayY - pad;
   const ref = (size - bp * 2) / 8; // tray pieces keep a comfortable size whatever the grid
@@ -603,9 +873,18 @@ function trayOrigin(slot, piece) {
 // ---------- input ----------
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
-  if (over || stuck || drag) return;
+  if (over || stuck || drag || pwBusy) return;
   const { x, y } = pt(e);
+  if (armed) { // aiming a power-up: press shows the target, release fires
+    const cl = cellAt(x, y);
+    if (!cl) { if (y > L.trayY - 10) { sfx.click(); disarm(); } return; }
+    aim = { ...cl, id: e.pointerId };
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    sfx.hover(); e.preventDefault();
+    return;
+  }
   if (y < L.trayY - 10) return;
+  if (rescue && !tray.some((p) => p && fitsAnywhere(shapeOf(p)))) { setTip('Tap a power-up on the left!'); return; }
   const slot = Math.max(0, Math.min(2, Math.floor(x / (W / 3))));
   const piece = tray[slot];
   if (!piece) return;
@@ -617,6 +896,14 @@ canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (armed) {
+    const { x, y } = pt(e), cl = cellAt(x, y);
+    if (aim && e.pointerId === aim.id) {
+      if (!cl) aim.off = true;
+      else if (cl.r !== aim.r || cl.c !== aim.c || aim.off) { aim = { ...cl, id: aim.id }; sfx.hover(); }
+    } else if (e.pointerType === 'mouse') hover = cl;
+    return;
+  }
   if (!drag || e.pointerId !== drag.id) return;
   const { x, y } = pt(e);
   drag.px = x; drag.py = y;
@@ -632,8 +919,16 @@ const endDrag = (e) => {
     if (o.y < L.trayY - L.cell) { sfx.invalid(); buzz([10, 30, 10]); }
   }
 };
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
+const endAim = (e) => {
+  if (!aim || e.pointerId !== aim.id) return;
+  const a = aim; aim = null;
+  if (a.off || !armed || e.type !== 'pointerup') return;
+  if (pwValid(armed, a.r, a.c)) usePower(armed, a.r, a.c);
+  else { sfx.invalid(); shake = 4; setTip(armed === 'rocket' ? 'Pick a row that has blocks' : 'Pick a spot with blocks'); }
+};
+canvas.addEventListener('pointerup', (e) => { endAim(e); endDrag(e); });
+canvas.addEventListener('pointercancel', (e) => { endAim(e); endDrag(e); });
+canvas.addEventListener('pointerleave', () => { hover = null; });
 function pt(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 function dragOrigin(d) {
   const s = shapeOf(d.piece), c = L.cell;
@@ -673,11 +968,22 @@ function drawPiece(piece, x, y, cell, alpha = 1, colorOverride, scale = 1) {
   const gap = cell * 0.04;
   const cx = x + s.cols * cell / 2, cy = y + s.rows * cell / 2;
   const has = col.style === 'bricks' ? new Set(s.cells.map(([r, c]) => r * 16 + c)) : null;
-  for (const [r, c] of s.cells) {
+  s.cells.forEach(([r, c], k) => {
     const bx = x + c * cell + gap / 2, by = y + r * cell + gap / 2, sz = cell - gap;
     const nb = has ? (has.has((r - 1) * 16 + c) ? 1 : 0) | (has.has(r * 16 + c + 1) ? 2 : 0) | (has.has((r + 1) * 16 + c) ? 4 : 0) | (has.has(r * 16 + c - 1) ? 8 : 0) : 0;
-    drawBlock(cx + (bx - cx) * scale, cy + (by - cy) * scale, sz * scale, col, alpha, nb);
-  }
+    const px = cx + (bx - cx) * scale, py = cy + (by - cy) * scale, ps = sz * scale;
+    drawBlock(px, py, ps, col, alpha, nb);
+    if (piece.coin === k && !colorOverride) coinOn(px, py, ps, alpha);
+  });
+}
+
+// spinning coin sitting on a block
+function coinOn(x, y, s, alpha = 1, ph = 0) {
+  const t = now();
+  if (alpha !== 1) g.globalAlpha = alpha;
+  const spin = Math.cos(t / 520 + ph);
+  drawCoin(g, x + s / 2, y + s / 2, s * 0.64, spin);
+  if (alpha !== 1) g.globalAlpha = 1;
 }
 
 let last = now();
@@ -699,7 +1005,10 @@ function frame() {
     lastShownScore = shown;
     $('best').textContent = best.toLocaleString();
   }
-  if (!fx.flying && pendingGems === 0 && dispGems !== rw.rewards().gems) { dispGems = rw.rewards().gems; $('gems').textContent = dispGems.toLocaleString(); }
+  const R = rw.rewards();
+  const gShow = Math.max(0, R.gems - pendingGems), cShow = Math.max(0, R.coins - pendingCoins);
+  if (gShow !== dispGems) { dispGems = gShow; $('gems').textContent = $('shop-gems').textContent = gShow.toLocaleString(); }
+  if (cShow !== shownCoins) { shownCoins = cShow; $('coins').textContent = $('shop-coins').textContent = cShow.toLocaleString(); }
   requestAnimationFrame(frame);
 }
 
@@ -758,6 +1067,28 @@ function render(t, dt) {
         nb = (same(r - 1, c) ? 1 : 0) | (same(r, c + 1) ? 2 : 0) | (same(r + 1, c) ? 4 : 0) | (same(r, c - 1) ? 8 : 0);
       }
       drawBlock(x + gap / 2 + ox, y + gap / 2 + ox, s, col, 1, nb);
+      if (coinCells[idx(r, c)] && !(over && (N - 1 - r) / N < overP)) coinOn(x + gap / 2 + ox, y + gap / 2 + ox, s, 1, r * 1.3 + c * 0.7);
+    }
+  }
+  // aiming a power-up: dim the board, light up what it will hit
+  if (armed) {
+    g.save(); g.fillStyle = 'rgba(4,8,40,0.3)'; roundRect(g, bx, by, size, size, rr); g.fill(); g.restore();
+    const a = aim && !aim.off ? aim : hover;
+    if (a) {
+      const ok = pwValid(armed, a.r, a.c);
+      const rgb = !ok ? '255,70,90' : armed === 'bomb' ? '255,150,40' : armed === 'rocket' ? '90,220,255' : '255,255,255';
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (const [rr2, cc] of pwCells(armed, a.r, a.c)) {
+        g.fillStyle = `rgba(${rgb},${0.2 + pulse * 0.22})`;
+        roundRect(g, ix + cc * cell + gap / 2, iy + rr2 * cell + gap / 2, cell - gap, cell - gap, cell * 0.16); g.fill();
+      }
+      g.restore();
+      const S = cell * 1.35, im = pwImg[armed];
+      if (im.complete) { g.globalAlpha = 0.95; g.drawImage(im, ix + (a.c + 0.5) * cell - S / 2, iy + (a.r + 0.5) * cell - S * 1.15 + Math.sin(t / 140) * 3, S, S); g.globalAlpha = 1; }
+    } else {
+      g.save(); g.setLineDash([cell * 0.32, cell * 0.2]); g.lineDashOffset = -t / 25;
+      g.strokeStyle = `rgba(255,255,255,${0.45 + pulse * 0.4})`; g.lineWidth = 3;
+      roundRect(g, bx + 5, by + 5, size - 10, size - 10, rr); g.stroke(); g.restore();
     }
   }
   // landing flash + light outline that expands out of each placed cell
@@ -798,7 +1129,7 @@ function render(t, dt) {
   clearing = clearing.filter((cl) => {
     const k = (t - cl.t0 - cl.delay) / 280;
     const x = ix + cl.c * cell + gap / 2, y = iy + cl.r * cell + gap / 2, s = cell - gap;
-    if (k < 0) { drawBlock(x, y, s, cl.color); return true; }
+    if (k < 0) { drawBlock(x, y, s, cl.color); if (cl.coin) coinOn(x, y, s); return true; }
     if (!cl.burst) {
       cl.burst = true;
       const p = view(x + s / 2, y + s / 2);
@@ -813,6 +1144,8 @@ function render(t, dt) {
     return true;
   });
 
+  runPowerFx(t);
+
   // tray (pops in when dealt)
   for (let i = 0; i < 3; i++) {
     const p = tray[i];
@@ -821,7 +1154,8 @@ function render(t, dt) {
     const fits = !over && fitsAnywhere(shapeOf(p));
     const k = clamp01((t - dealT0 - i * 90) / 320);
     const bob = tutorial === 1 && i === 0 ? Math.sin(t / 250) * 3 : 0;
-    drawPiece(p, o.x, o.y + bob, L.tCell, fits ? 1 : 0.35, over ? UI.dead : null, easeOutBack(k));
+    const out = trayOut ? 1 - easeOut(clamp01((t - trayOut) / 260)) : 1;
+    drawPiece(p, o.x, o.y + bob, L.tCell, fits ? 1 : 0.35, over ? UI.dead : null, easeOutBack(k) * out);
   }
 
   if (returning) {
@@ -916,7 +1250,8 @@ function applySettings() {
 }
 function renderThemes() {
   const R = rw.rewards();
-  const wrap = $('themes'); wrap.innerHTML = '';
+  const wrap = $('themes'); if (!wrap) return;
+  wrap.innerHTML = '';
   Object.entries(THEMES).forEach(([id, th]) => {
     const owned = rw.owns(id), active = R.theme === id;
     const b = document.createElement('button');
@@ -931,7 +1266,6 @@ function renderThemes() {
       if (rw.buy(id, th.cost)) {
         rw.chooseTheme(id); setTheme(id); sfx.buy(); buzz([20, 40, 20]);
         const r = b.getBoundingClientRect(); fx.confetti(r.left + r.width / 2, r.top + 10, 50, 550);
-        dispGems = rw.rewards().gems; $('gems').textContent = dispGems.toLocaleString();
         renderThemes(); updateGemLine();
       } else {
         sfx.invalid(); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
@@ -941,7 +1275,7 @@ function renderThemes() {
     wrap.appendChild(b);
   });
 }
-function updateGemLine() { $('theme-note').textContent = `You have ${rw.rewards().gems} gems. Clear lines to earn more.`; }
+function updateGemLine() { if ($('theme-note')) $('theme-note').textContent = `You have ${rw.rewards().gems} gems. Clear lines to earn more.`; }
 function renderAchievements() {
   const R = rw.rewards();
   $('ach-count').textContent = `${rw.unlockedCount()} / ${rw.ACHIEVEMENTS.length}`;
@@ -965,11 +1299,15 @@ $('btn-settings').addEventListener('click', () => {
   renderGrid();
   show('settings');
 });
-$('gem-pill').addEventListener('click', () => { sfx.click(); renderThemes(); updateGemLine(); show('shop'); });
+$('gem-pill').addEventListener('click', () => { sfx.click(); unlockAudio(); disarm(); openShop('gems'); });
+$('coin-pill').addEventListener('click', () => { sfx.click(); unlockAudio(); disarm(); openShop('coins'); });
+$('btn-shop').addEventListener('click', () => { sfx.click(); unlockAudio(); disarm(); openShop('free'); });
+$('btn-spin').addEventListener('click', () => { sfx.click(); unlockAudio(); disarm(); openWheel(); });
+document.querySelector('[data-close="shop"]').addEventListener('click', () => refreshBadges());
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => { sfx.click(); hide(b.dataset.close); }));
 document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
   sfx.click(); hide('settings');
-  if (b.dataset.open === 'shop') { renderThemes(); updateGemLine(); }
+  if (b.dataset.open === 'shop') { openShop(b.dataset.tab || 'free'); return; }
   if (b.dataset.open === 'trophies') renderAchievements();
   show(b.dataset.open);
 }));
@@ -1019,13 +1357,26 @@ window.addEventListener('pointerdown', () => unlockAudio(), { once: true });
   best = await store.loadBest();
   const R = await rw.initRewards((a) => toast(a));
   setTheme(R.theme);
-  dispGems = R.gems; $('gems').textContent = dispGems.toLocaleString();
+  initShop({
+    sfx, buzz, fx, unlockAudio, refreshItems,
+    renderThemes: () => { renderThemes(); updateGemLine(); },
+    wallet: () => {},
+    hold: (b) => { pendingCoins += b.coins || 0; pendingGems += b.gems || 0; },
+    pending: (k) => (k === 'coins' ? pendingCoins : pendingGems),
+    flyWallet: (kind, from, n, delay = 0) => walletFly(kind, [from], n, delay, 30),
+    flyItem,
+  });
+  buildPowerbar();
   store.requestPersistence();
   layout();
   new ResizeObserver(() => layout()).observe(canvas.parentElement);
   addEventListener('scroll', layout, { passive: true });
   if (!restore()) newGame();
   updateHud();
+  // a new day: show the daily gift
+  if (settings.tutorialDone && rw.dailyReady()) setTimeout(() => {
+    if (!document.querySelector('.overlay:not(.hidden)') && !over && !stuck) openShop('free');
+  }, 900);
   document.fonts?.ready.then(() => layout());
   requestAnimationFrame(frame);
 })();

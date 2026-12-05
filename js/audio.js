@@ -139,6 +139,38 @@ export const sfx = {
     osc({ f: 110, to: 40, type: 'sine', dur: 0.4, vol: 0.6, at: 0.25 });
   },
   click() { osc({ f: 800, to: 1400, type: 'square', dur: 0.035, vol: 0.08, lp: 5000 }); },
+  // power-ups
+  arm()   { osc({ f: 500, to: 1000, type: 'triangle', dur: 0.12, vol: 0.12 }); osc({ f: 1000, to: 1500, type: 'square', dur: 0.08, vol: 0.05, at: 0.08, lp: 5000 }); },
+  fuse()  { nz({ dur: 0.7, vol: 0.08, type: 'bandpass', f: 5000, to: 7000, q: 3 }); },
+  boom() {
+    osc({ f: 140, to: 28, type: 'sine', dur: 0.9, vol: 0.9 });
+    osc({ f: 90, to: 30, type: 'square', dur: 0.35, vol: 0.18, lp: 600 });
+    nz({ dur: 1.1, vol: 0.55, type: 'lowpass', f: 3000, to: 120, q: 0.7 });
+    nz({ dur: 0.25, vol: 0.35, type: 'highpass', f: 2500 });
+  },
+  whoosh() {
+    nz({ dur: 0.75, vol: 0.35, type: 'bandpass', f: 400, to: 3500, q: 1.2 });
+    osc({ f: 200, to: 900, type: 'sawtooth', dur: 0.6, vol: 0.06, lp: 2000 });
+  },
+  smash() {
+    osc({ f: 180, to: 50, type: 'sine', dur: 0.3, vol: 0.7 });
+    nz({ dur: 0.35, vol: 0.4, type: 'lowpass', f: 4000, to: 300 });
+    [2400, 3100, 3900].forEach((f, i) => osc({ f, type: 'triangle', dur: 0.12, vol: 0.05, at: 0.02 + i * 0.03 }));
+  },
+  shuffle() { [0, 0.06, 0.12, 0.18, 0.24].forEach((at, i) => osc({ f: 500 + i * 140, to: 900 + i * 160, type: 'square', dur: 0.05, vol: 0.06, at, lp: 4000 })); nz({ dur: 0.35, vol: 0.12, type: 'bandpass', f: 1500, to: 5000, q: 1 }); },
+  // wheel + rewards
+  spinTick(p = 1) { osc({ f: 1700 + p * 400, type: 'square', dur: 0.018, vol: 0.07, lp: 7000 }); osc({ f: 240, to: 120, type: 'sine', dur: 0.04, vol: 0.18 }); },
+  win() {
+    [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach((f, i) => pop(f, i * 0.08, 0.14, 0.2));
+    [1046.5, 1318.51, 1567.98].forEach((f) => osc({ f, type: 'square', dur: 0.8, vol: 0.05, at: 0.42, lp: 5000, rev: 0.3 }));
+    nz({ dur: 0.8, vol: 0.14, type: 'highpass', f: 6000, at: 0.42 });
+  },
+  reveal(i = 0) { pop(SCALE[Math.min(SCALE.length - 1, 4 + i * 2)], 0, 0.15, 0.18); osc({ f: 160, to: 60, type: 'sine', dur: 0.15, vol: 0.4 }); },
+  purchase() {
+    nz({ dur: 0.6, vol: 0.2, type: 'bandpass', f: 600, to: 6000, q: 1.2 });
+    [783.99, 987.77, 1174.66, 1567.98, 1975.53].forEach((f, i) => pop(f, 0.15 + i * 0.07, 0.14, 0.2));
+    osc({ f: 110, to: 40, type: 'sine', dur: 0.5, vol: 0.6, at: 0.15 });
+  },
 };
 
 // ---------- upbeat background loop (drums + bass + plucky lead), scheduled ahead for tight timing ----------
