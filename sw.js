@@ -1,6 +1,6 @@
 // Block Bloom service worker — caches the whole app so it runs fully offline.
 // Bump VERSION whenever you change any file so players get the update.
-const VERSION = 'bb-v21';
+const VERSION = 'bb-v22';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
   'css/palette.css', 'css/style.css',

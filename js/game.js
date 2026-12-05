@@ -308,7 +308,7 @@ function outOfMoves() {
   else triggerGameOver();
 }
 function offerRevive(canRevive = true, hasPw = false) {
-  stuck = true; disarm(); setTip(''); combo = 0; updateHud();
+  stuck = true; disarm(); setTip(''); updateHud();
   sfx.invalid(); buzz([30, 50, 30]); shake = 8;
   setTimeout(() => {
     if (!stuck) return;
@@ -459,7 +459,7 @@ function cellAt(x, y) {
 function usePower(id, r, c) {
   if (!rw.useItem(id)) return;
   armed = null; aim = null; hover = null; setTip(''); refreshItems(); refreshShop();
-  pwBusy = true; combo = 0; updateHud();
+  pwBusy = true; updateHud();
   const t = now();
   const btn = document.querySelector(`.pw[data-pw="${id}"]`);
   if (btn) { btn.classList.remove('fire'); void btn.offsetWidth; btn.classList.add('fire'); }
