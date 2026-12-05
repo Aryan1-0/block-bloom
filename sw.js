@@ -1,10 +1,10 @@
 // Block Bloom service worker — caches the whole app so it runs fully offline.
 // Bump VERSION whenever you change any file so players get the update.
-const VERSION = 'bb-v12';
+const VERSION = 'bb-v15';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
   'css/palette.css', 'css/style.css',
-  'js/game.js', 'js/palette.js', 'js/pieces.js', 'js/audio.js', 'js/storage.js', 'js/fx.js', 'js/rewards.js',
+  'js/game.js', 'js/palette.js', 'js/pieces.js', 'js/audio.js', 'js/storage.js', 'js/fx.js', 'js/rewards.js', 'js/ads.js',
   'assets/ui/crown.svg', 'assets/ui/gear.svg', 'assets/ui/star.svg', 'assets/ui/replay.svg',
   'assets/ui/gem.svg', 'assets/ui/trophy.svg', 'assets/ui/hand.svg', 'assets/ui/lock.svg',
   ...['jelly', 'fruit', 'chocolate'].flatMap((t) => [1, 2, 3, 4, 5, 6, 7].map((i) => `assets/themes/${t}/${i}.png`)),

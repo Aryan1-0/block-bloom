@@ -301,3 +301,47 @@ body::before {
 .reward em { background: var(--ink); padding: 4px 10px 4px 6px; border-radius: 999px; }
 @keyframes rewardIn { 0% { transform: translateY(140%) scale(.7); opacity: 0; } }
 @keyframes rewardOut { to { transform: translateY(60px) scale(.9); opacity: 0; } }
+
+/* ---------- revive ---------- */
+.revive-panel { padding-top: 64px; }
+.revive-clock { position: absolute; left: 50%; top: -54px; transform: translateX(-50%); width: 108px; height: 108px; border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, #3E5CFF, #1A2A9E); border: 4px solid var(--ink); box-shadow: 0 6px 0 var(--ink); display: grid; place-items: center; }
+.revive-clock svg { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); transform: rotate(-90deg); }
+.revive-clock circle { fill: none; stroke-width: 9; }
+.revive-clock .track { stroke: rgba(0,0,0,.3); }
+.revive-clock .ring { stroke: var(--gold); stroke-linecap: round; stroke-dasharray: 276.5; stroke-dashoffset: 0; filter: drop-shadow(0 0 6px rgba(255,200,0,.7)); }
+#revive-count { font: 44px var(--font-display); text-shadow: var(--outline); position: relative; }
+#revive-count.tick { animation: reviveTick .35s ease-out; }
+@keyframes reviveTick { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
+.panel.revive-panel { position: relative; overflow: visible; }
+.revive-sub { color: var(--text-soft); font-weight: 800; font-size: 15px; margin: -4px 6px 16px; line-height: 1.35; }
+.revive-sub b { color: #fff; }
+.revive-btn { display: flex; align-items: center; gap: 10px; width: 100%; margin-bottom: 12px; font-size: 22px; padding: 10px 12px; }
+.revive-btn .rl { flex: 1; text-align: left; }
+.revive-btn .cost { display: flex; align-items: center; gap: 4px; background: var(--ink); color: #fff; text-shadow: none; border-radius: 99px; padding: 4px 12px 4px 8px; font: 19px var(--font-display); }
+.revive-btn .cost img { width: 20px; height: 20px; filter: none; }
+.revive-btn .cost.free { padding: 4px 12px; color: #6CFFA8; }
+.revive-btn:disabled { filter: grayscale(.85) brightness(.8); cursor: default; transform: none; }
+.revive-btn .bico svg { display: block; }
+.link-btn { background: none; border: 0; color: var(--text-soft); font: 800 15px var(--font); text-decoration: underline; cursor: pointer; padding: 6px 12px; }
+.link-btn:hover { color: #fff; }
+#revive .panel { animation: popIn .35s cubic-bezier(.2,1.6,.4,1); }
+@keyframes popIn { 0% { transform: scale(.6); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+/* rewarded ad stand-in */
+#adbreak { background: rgba(3,6,30,.94); z-index: 60; }
+.ad-box { position: relative; width: min(360px, 92vw); background: #fff; color: #1B2040; border-radius: 18px; padding: 34px 20px 20px; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.ad-tag { position: absolute; top: 10px; left: 12px; font: 800 11px var(--font); background: #FFC800; color: #3A2A00; border-radius: 4px; padding: 2px 6px; letter-spacing: .08em; }
+.ad-body img { border-radius: 22px; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.ad-title { font: 22px var(--font-display); margin: 14px 0 6px; }
+.ad-note { font-weight: 800; color: #5B6080; margin-bottom: 12px; }
+.ad-bar { height: 8px; border-radius: 8px; background: #E3E6F5; overflow: hidden; margin-bottom: 6px; }
+.ad-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #00B4FF, #14D35E); }
+#ad-close { margin-top: 12px; width: 100%; }
+
+/* test tools (localhost / ?dev=1 only) */
+.devbar { position: fixed; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 70; display: flex; gap: 5px; align-items: center; padding: 3px 6px; border-radius: 10px; opacity: .85;
+  background: rgba(0,0,0,.55); border: 2px dashed #FFC800; font: 800 12px var(--font); }
+.devbar span { color: #FFC800; letter-spacing: .1em; }
+.devbar button { white-space: nowrap; font: 800 11px var(--font); color: #0B1A6B; background: #FFC800; border: 0; border-radius: 7px; padding: 4px 7px; cursor: pointer; }
+.devbar button:active { transform: translateY(1px); }

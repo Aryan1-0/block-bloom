@@ -10,6 +10,7 @@ export const ACHIEVEMENTS = [
   { id: 'combo5',      title: 'Unstoppable',     desc: 'Reach a Combo x5',                 gems: 25 },
   { id: 'combo8',      title: 'Legendary Chain', desc: 'Reach a Combo x8',                 gems: 60 },
   { id: 'perfect',     title: 'Spotless',        desc: 'Clear the entire board',           gems: 50 },
+  { id: 'revive',      title: 'Second Chance',   desc: 'Revive a game and keep going',     gems: 5 },
   { id: 's500',        title: 'Warming Up',      desc: 'Score 500 in one game',            gems: 10 },
   { id: 's1000',       title: 'Getting Good',    desc: 'Score 1,000 in one game',          gems: 20 },
   { id: 's2500',       title: 'Block Master',    desc: 'Score 2,500 in one game',          gems: 40 },
@@ -34,6 +35,7 @@ export const rewards = () => R;
 const save = () => store.saveRewards(R);
 
 export function addGems(n) { if (n > 0) { R.gems += n; save(); } }
+export function spendGems(n) { if (n <= 0 || R.gems < n) return false; R.gems -= n; save(); return true; }
 export function unlock(id) {
   if (R.ach[id]) return false;
   const a = ACHIEVEMENTS.find((x) => x.id === id);

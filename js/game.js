@@ -5,6 +5,7 @@ import { sfx, unlockAudio, setSoundEnabled, setMusicEnabled, setHaptics, buzz, d
 import { FX } from './fx.js';
 import * as store from './storage.js';
 import * as rw from './rewards.js';
+import { showRewardedAd, adsAvailable } from './ads.js';
 
 let N = 8; // grid size, set from settings (6..15)
 const $ = (id) => document.getElementById(id);
@@ -17,6 +18,9 @@ const handImg = new Image(); handImg.src = 'assets/ui/hand.svg';
 // ---------- state ----------
 let board, tray, score, combo, sinceClear, over, gemsThisGame = 0;
 let best = 0, bestAtStart = 0, newRecordShown = false;
+// revive: once per game, when no piece fits, the player can pay gems or watch an ad to clear room
+const REVIVE_COST = 50, REVIVE_SECONDS = 8, REVIVES_PER_GAME = 1;
+let stuck = false, revivesUsed = 0, reviveTimer = 0, reviveEnd = 0;
 let settings = store.loadSettings();
 N = Math.min(15, Math.max(6, settings.gridSize | 0 || 8));
 let stats = store.loadStats();
@@ -101,6 +105,7 @@ function deal(t) {
 function newGame() {
   board = new Array(N * N).fill(0);
   score = 0; combo = 0; sinceClear = 0; over = false; gemsThisGame = 0;
+  closeRevive(); revivesUsed = 0;
   dispScore = 0; bestAtStart = best; newRecordShown = false;
   clearing = []; pops = [];
   applyLevel(false);
@@ -141,19 +146,19 @@ function finishTutorial(msg) {
 
 function persist() {
   if (over) { store.clearState(); return; }
-  store.saveState({ v: 1, n: N, board, tray, score, combo, sinceClear, bestAtStart, gemsThisGame });
+  store.saveState({ v: 1, n: N, board, tray, score, combo, sinceClear, bestAtStart, gemsThisGame, revivesUsed });
 }
 function restore() {
   const s = store.loadState();
   if (!s || s.v !== 1 || (s.n || 8) !== N || !Array.isArray(s.board) || s.board.length !== N * N) return false;
   board = s.board; tray = s.tray; score = s.score | 0; combo = s.combo | 0; sinceClear = s.sinceClear | 0;
-  gemsThisGame = s.gemsThisGame | 0;
+  gemsThisGame = s.gemsThisGame | 0; revivesUsed = s.revivesUsed | 0;
   bestAtStart = s.bestAtStart ?? best; over = false; dispScore = score;
   if (score > best) { best = score; store.saveBest(best); }
   applyLevel(false);
   if (!tray.some(Boolean)) deal(newTray());
   updateHud();
-  if (!tray.some((p) => p && fitsAnywhere(shapeOf(p)))) triggerGameOver();
+  if (!tray.some((p) => p && fitsAnywhere(shapeOf(p)))) outOfMoves();
   return true;
 }
 
@@ -236,7 +241,125 @@ function place(slot, r0, c0) {
 }
 
 function checkStuck() {
-  if (!over && tray.some(Boolean) && !tray.some((p) => p && fitsAnywhere(shapeOf(p)))) triggerGameOver();
+  if (!over && tray.some(Boolean) && !tray.some((p) => p && fitsAnywhere(shapeOf(p)))) outOfMoves();
+}
+
+// ---------- revive ----------
+function outOfMoves() {
+  if (over || stuck) return;
+  if (revivesUsed < REVIVES_PER_GAME && score > 0 && !tutorial) offerRevive();
+  else triggerGameOver();
+}
+function offerRevive() {
+  stuck = true; setTip(''); combo = 0; updateHud();
+  sfx.invalid(); buzz([30, 50, 30]); shake = 8;
+  setTimeout(() => {
+    if (!stuck) return;
+    $('revive-score').textContent = score.toLocaleString();
+    $('revive-cost').textContent = REVIVE_COST;
+    refreshReviveGems();
+    $('btn-revive-ad').disabled = !adsAvailable();
+    show('revive');
+    startReviveClock(REVIVE_SECONDS * 1000);
+  }, 650);
+}
+function refreshReviveGems() {
+  const poor = rw.rewards().gems < REVIVE_COST;
+  $('btn-revive-gems').disabled = poor;
+  $('btn-revive-gems').querySelector('.rl').textContent = poor ? 'Need gems' : 'Revive';
+}
+function startReviveClock(ms) {
+  clearInterval(reviveTimer);
+  reviveEnd = now() + ms;
+  const ring = $('revive-ring'), num = $('revive-count'), C = 276.5;
+  let shown = -1;
+  const tick = () => {
+    const left = Math.max(0, reviveEnd - now());
+    ring.style.strokeDashoffset = (C * (1 - left / (REVIVE_SECONDS * 1000))).toFixed(1);
+    const sec = Math.ceil(left / 1000);
+    if (sec !== shown) { shown = sec; num.textContent = sec; num.classList.remove('tick'); void num.offsetWidth; num.classList.add('tick'); if (sec > 0 && sec <= 3) sfx.tick(); }
+    if (left <= 0) declineRevive();
+  };
+  tick(); reviveTimer = setInterval(tick, 50);
+}
+function pauseReviveClock() { clearInterval(reviveTimer); return Math.max(0, reviveEnd - now()); }
+function closeRevive() { clearInterval(reviveTimer); stuck = false; hide('revive'); hide('adbreak'); }
+function declineRevive() {
+  if (!stuck) return;
+  closeRevive();
+  triggerGameOver();
+}
+function doRevive(how) {
+  if (!stuck) return;
+  closeRevive();
+  revivesUsed++;
+  // clear the two fullest rows and two fullest columns
+  const rowFill = [], colFill = [];
+  for (let i = 0; i < N; i++) {
+    let r = 0, c = 0;
+    for (let j = 0; j < N; j++) { if (board[idx(i, j)]) r++; if (board[idx(j, i)]) c++; }
+    rowFill.push([r, i]); colFill.push([c, i]);
+  }
+  const pick = (a) => a.filter(([n]) => n > 0).sort((x, y) => y[0] - x[0]).slice(0, 2).map(([, i]) => i);
+  const rows = pick(rowFill), cols = pick(colFill);
+  const t = now();
+  clearLines(rows, cols, (N - 1) / 2, (N - 1) / 2, t);
+  // a fresh, friendly tray where every piece fits
+  let fresh = null;
+  for (let i = 0; i < 120 && !fresh; i++) {
+    const tr = [randomPiece(0), randomPiece(0), randomPiece(0)];
+    if (tr.every((p) => fitsAnywhere(shapeOf(p)))) fresh = tr;
+  }
+  deal(fresh || [{ shape: 0, color: 1 }, { shape: 0, color: 4 }, { shape: 0, color: 6 }]);
+  const c = view(L.bx + L.size / 2, L.by + L.size * 0.42);
+  fx.text(c.x, c.y, { text: 'REVIVED!', sub: '', combo: 0, size: L.size * 0.1, level: 2 });
+  fx.glow(c.x, c.y, L.size * 0.5, 'rgba(80,255,170,0.5)', 0.9);
+  fx.ring(c.x, c.y, L.size * 0.6, 'rgba(120,255,190,0.85)', 10, 0.7);
+  sfx.levelUp(2); buzz([20, 40, 60]); flash();
+  rw.unlock('revive');
+  updateHud(); persist();
+  if (how === 'gems') { dispGems = rw.rewards().gems; $('gems').textContent = dispGems.toLocaleString(); }
+}
+$('btn-revive-gems').addEventListener('click', () => {
+  unlockAudio();
+  if (!stuck) return;
+  if (!rw.spendGems(REVIVE_COST)) { sfx.invalid(); return; }
+  sfx.buy(); doRevive('gems');
+});
+$('btn-revive-ad').addEventListener('click', async () => {
+  unlockAudio();
+  if (!stuck) return;
+  sfx.click();
+  const left = pauseReviveClock();
+  hide('revive');
+  const ok = await showRewardedAd();
+  if (!stuck) return;
+  if (ok) doRevive('ad');
+  else { show('revive'); startReviveClock(Math.max(left, 3000)); }
+});
+$('btn-revive-skip').addEventListener('click', () => { sfx.click(); declineRevive(); });
+
+// ---------- test tools: only on localhost or with ?dev=1 in the address ----------
+if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearchParams(location.search).has('dev')) {
+  const bar = document.createElement('div');
+  bar.className = 'devbar';
+  bar.innerHTML = '<span>TEST</span><button data-dev="gems">+100 Gems</button><button data-dev="fill">Fill Board</button>';
+  document.body.appendChild(bar);
+  bar.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.dev === 'gems') {
+      rw.addGems(100); dispGems = rw.rewards().gems; $('gems').textContent = dispGems.toLocaleString(); bumpGems(); sfx.coin();
+      renderThemes(); updateGemLine(); if (stuck) refreshReviveGems();
+    } else if (b.dataset.dev === 'fill') {
+      if (over || stuck) return;
+      if (tutorial) finishTutorial('');
+      // fill everything except isolated single holes, and deal pieces too big for them -> stuck
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) board[idx(r, c)] = (2 * r + c) % 5 === 0 ? 0 : 1 + ((r + c) % 7);
+      if (score === 0) score = 50; // revive is only offered once you have a score
+      deal([{ shape: 9, color: 2 }, { shape: 1, color: 5 }, { shape: 3, color: 7 }]);
+      updateHud(); persist(); checkStuck();
+    }
+  });
 }
 
 function clearLines(rows, cols, cr, cc, t) {
@@ -245,6 +368,7 @@ function clearLines(rows, cols, cr, cc, t) {
   rows.forEach((r) => { for (let c = 0; c < N; c++) set.set(idx(r, c), [r, c]); });
   cols.forEach((c) => { for (let r = 0; r < N; r++) set.set(idx(r, c), [r, c]); });
   for (const [k, [r, c]] of set) {
+    if (!board[k]) continue; // revive clears partly empty lines
     const d = Math.hypot(r - cr, c - cc);
     clearing.push({ r, c, color: BLOCK_COLORS[board[k]], t0: t, delay: d * 30 });
     board[k] = 0;
@@ -441,7 +565,7 @@ function trayOrigin(slot, piece) {
 // ---------- input ----------
 canvas.addEventListener('pointerdown', (e) => {
   unlockAudio();
-  if (over || drag) return;
+  if (over || stuck || drag) return;
   const { x, y } = pt(e);
   if (y < L.trayY - 10) return;
   const slot = Math.max(0, Math.min(2, Math.floor(x / (W / 3))));
