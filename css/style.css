@@ -445,6 +445,15 @@ body::before {
 .tabs button.on { background: linear-gradient(180deg, #FFE066, var(--gold)); color: var(--ink); transform: translateY(-2px); box-shadow: inset 0 2px 0 rgba(255,255,255,.6), 0 5px 0 var(--ink); }
 .tab-dot { position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: var(--danger); border: 2.5px solid var(--ink); animation: badgePop 1.6s infinite; }
 .shop-body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 6px 10px; text-align: left; }
+/* themed scrollbars for scrolling lists (shop, themes, achievements) */
+.shop-body::-webkit-scrollbar, .themes::-webkit-scrollbar, .ach-list::-webkit-scrollbar { width: 10px; }
+.shop-body::-webkit-scrollbar-track, .themes::-webkit-scrollbar-track, .ach-list::-webkit-scrollbar-track {
+  background: rgba(8,18,90,.55); border-radius: 10px; border: 2px solid var(--ink); margin: 6px 0; }
+.shop-body::-webkit-scrollbar-thumb, .themes::-webkit-scrollbar-thumb, .ach-list::-webkit-scrollbar-thumb {
+  background: linear-gradient(90deg, #FFF27A, #FFC400 55%, #E08A00); border-radius: 10px; border: 2px solid var(--ink); }
+.shop-body::-webkit-scrollbar-thumb:active, .themes::-webkit-scrollbar-thumb:active, .ach-list::-webkit-scrollbar-thumb:active { background: #FFE066; }
+.shop-body::-webkit-scrollbar-button, .themes::-webkit-scrollbar-button, .ach-list::-webkit-scrollbar-button { display: none; height: 0; }
+@supports not selector(::-webkit-scrollbar) { .shop-body, .themes, .ach-list { scrollbar-width: thin; scrollbar-color: #FFC400 rgba(8,18,90,.55); } }
 .shop-body button { font-family: inherit; }
 .shop-body > * { flex: none; }
 .tab-note { color: var(--text-soft); font-size: 13px; font-weight: 800; line-height: 1.35; }
