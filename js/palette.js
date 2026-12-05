@@ -18,10 +18,13 @@ export const UI = {
   cellEmpty: '#14216B',
   cellEmptyHi: '#1A2A80',
   cellShade: '#0D185A',
+  cellOutline: false, // neon: empty slots are thin outlines instead of filled wells
   gold: '#FFC800',
   text: '#FFFFFF',
   dead: { base: '#6B739E', light: '#9AA1C7', dark: '#454C78', edge: '#22264A' },
 };
+
+const UI_BASE = { ...UI };
 
 // ---------- themes (bought with gems) ----------
 function mix(hex, amt) { // amt > 0 lighten toward white, < 0 darken toward black
@@ -33,7 +36,8 @@ const CLASSIC = BLOCK_COLORS.slice(1).map((c) => ({ ...c }));
 export const THEMES = {
   classic: { name: 'Jewel',    cost: 0 },
   candy:   { name: 'Candy',    cost: 60,  colors: ['#FF3D9A', '#FF6A3D', '#FFD23F', '#3DF5A0', '#3DD6FF', '#7A5CFF', '#E040FB'] },
-  neon:    { name: 'Neon',     cost: 150, colors: ['#FF0055', '#FF9500', '#E5FF00', '#00FF85', '#00E5FF', '#2979FF', '#D500F9'] },
+  neon:    { name: 'Neon',     cost: 150, style: 'neon', colors: ['#FF2E6A', '#FF8A1F', '#FFE53B', '#2BFF88', '#2EE6FF', '#5A7BFF', '#C25BFF'],
+             ui: { board: '#05060F', boardRimDark: '#020308', cellEmpty: '#0E1126', cellShade: '#0E1126', cellOutline: true } },
   fire:    { name: 'Lava',     cost: 250, colors: ['#FF1744', '#FF3D00', '#FF6D00', '#FF9100', '#FFC400', '#D50000', '#FF5252'] },
   ocean:   { name: 'Deep Sea', cost: 400, colors: ['#00E5FF', '#00B8D4', '#18FFFF', '#1DE9B6', '#2979FF', '#3D5AFE', '#00BFA5'] },
   gold:    { name: 'Royal',    cost: 800, colors: ['#FFD600', '#FFAB00', '#FFC400', '#FFE57F', '#FF8F00', '#FFD740', '#F9A825'] },
@@ -59,6 +63,7 @@ export function themeColors(id) {
   }));
 }
 export function setTheme(id) {
+  Object.assign(UI, UI_BASE, (THEMES[id] && THEMES[id].ui) || {});
   themeColors(id).forEach((c, i) => { BLOCK_COLORS[i + 1] = c; });
 }
 
@@ -81,6 +86,11 @@ export function blockSprite(color, size, dpr, nb = 0) {
     return c;
   }
   if (color.style === 'bricks') { drawBrick(g, px, color, nb); cache.set(key, c); return c; }
+  if (color.style === 'neon') { // glow spills past the cell, so the sprite carries a margin (c.pad, as a share of the cell)
+    const pad = Math.round(px * NEON_PAD);
+    c.width = c.height = px + pad * 2; c.pad = NEON_PAD;
+    drawNeon(c.getContext('2d'), pad, px, color); cache.set(key, c); return c;
+  }
   const s = px, r = s * 0.16, o = Math.max(1, s * 0.045), b = s * 0.15; // radius, outline, bevel
   // outline
   roundRect(g, 0, 0, s, s, r); g.fillStyle = color.edge || color.dark; g.fill();
@@ -123,6 +133,17 @@ export function blockSprite(color, size, dpr, nb = 0) {
   g.restore();
   cache.set(key, c);
   return c;
+}
+// neon: a glowing tube outline with a faint tinted fill and a small inner ring
+const NEON_PAD = 0.25;
+function rgbaOf(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+function drawNeon(g, o, s, color) {
+  const c = color.base;
+  roundRect(g, o + s * 0.12, o + s * 0.12, s * 0.76, s * 0.76, s * 0.18); g.fillStyle = rgbaOf(c, 0.16); g.fill();
+  g.save(); g.shadowColor = c; g.shadowBlur = s * 0.35;
+  g.strokeStyle = c; g.lineWidth = s * 0.1; g.stroke(); g.stroke(); g.restore();
+  g.strokeStyle = mix(c, 0.7); g.lineWidth = s * 0.035; g.stroke();
+  roundRect(g, o + s * 0.32, o + s * 0.32, s * 0.36, s * 0.36, s * 0.08); g.strokeStyle = rgbaOf(c, 0.45); g.lineWidth = s * 0.03; g.stroke();
 }
 // toy building brick: glossy plastic, one big stud, raised edge; joins with same-piece neighbours
 function drawBrick(g, s, color, nb) {

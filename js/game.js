@@ -985,7 +985,11 @@ function drawBlock(x, y, s, color, alpha = 1, nb = 0) {
   if (nb && color.style === 'bricks') { // joined brick: stretch over the gap so the piece reads as one
     const e = s * 0.025;
     g.drawImage(blockSprite(color, s, dpr, nb), x - (nb & 8 ? e : 0), y - (nb & 1 ? e : 0), s + (nb & 8 ? e : 0) + (nb & 2 ? e : 0), s + (nb & 1 ? e : 0) + (nb & 4 ? e : 0));
-  } else g.drawImage(blockSprite(color, s, dpr), x, y, s, s);
+  } else {
+    const spr = blockSprite(color, s, dpr);
+    if (spr.pad) { const m = s * spr.pad; g.drawImage(spr, x - m, y - m, s + m * 2, s + m * 2); } // neon glow margin
+    else g.drawImage(spr, x, y, s, s);
+  }
   if (alpha !== 1) g.globalAlpha = 1;
 }
 function drawPiece(piece, x, y, cell, alpha = 1, colorOverride, scale = 1) {
@@ -1054,7 +1058,7 @@ function watchSpeed(ms) {
 }
 // the board frame, wells and empty slots never change between frames: draw them once
 function boardLayer(heat) {
-  const key = W + 'x' + H + '@' + dpr + '|' + heat + '|' + UI.board + UI.boardRim + UI.cellEmpty + UI.cellShade + UI.boardRimDark + lite;
+  const key = W + 'x' + H + '@' + dpr + '|' + heat + '|' + UI.board + UI.boardRim + UI.cellEmpty + UI.cellShade + UI.boardRimDark + UI.cellOutline + lite;
   if (boardCache && boardCache.key === key) return boardCache;
   const { bx, by, size, ix, iy, cell } = L, m = 60;
   const cv = document.createElement('canvas');
@@ -1078,6 +1082,7 @@ function boardLayer(heat) {
   const cg = cell * 0.05, cs = cell - cg * 2, cr = cell * 0.14;
   for (let r = 0; r < N; r++) for (let col = 0; col < N; col++) {
     const x = ix + col * cell, y = iy + r * cell;
+    if (UI.cellOutline) { roundRect(c2, x + cg, y + cg, cs, cs, cr); c2.strokeStyle = UI.cellEmpty; c2.lineWidth = 1.5; c2.stroke(); continue; }
     roundRect(c2, x + cg, y + cg, cs, cs, cr); c2.fillStyle = UI.cellShade; c2.fill();
     roundRect(c2, x + cg, y + cg + cs * 0.08, cs, cs * 0.92, cr); c2.fillStyle = UI.cellEmpty; c2.fill();
   }
