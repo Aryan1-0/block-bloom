@@ -144,7 +144,7 @@ function freeTab() {
     const state = i < di || (!ready && i === di) ? 'done' : i === di ? 'today' : 'later';
     const es = entries(b);
     return `<div class="day ${state} ${i === 6 ? 'big' : ''}"><span class="dn">Day ${i + 1}</span>
-      <div class="dic">${es.slice(0, i === 6 ? 4 : 2).map((e) => `<img src="${e.icon}" alt="">`).join('')}</div>
+      <div class="dic">${i === 6 ? '<img class="chest" src="assets/ui/chest.svg" alt="">' : es.slice(0, 2).map((e) => `<img src="${e.icon}" alt="">`).join('')}</div>
       <b>${es.length === 1 ? (es[0].kind === 'item' ? '×' + es[0].n : fmt(es[0].n)) : i === 6 ? 'Mega Chest' : es.length + ' gifts'}</b>
       ${state === 'done' ? '<i class="tick"></i>' : ''}</div>`;
   }).join('');
@@ -159,7 +159,7 @@ function freeTab() {
         <span class="fc-ico"><img src="${COIN}" alt=""><i class="play-dot"></i></span>
         <b>+${AD_COINS} Coins</b><small>${adLeft ? `Watch ad · ${adLeft}/${AD_COINS_PER_DAY} left` : 'Back tomorrow'}</small></button>
       <button class="free-card spin" data-act="spin">
-        <span class="fc-ico"><img src="assets/ui/wheel.svg" alt="" class="turn"></span>
+        <span class="fc-ico"><span class="wheel-ico"><img class="disc" src="assets/ui/wheel-disc.svg" alt=""><img class="pin" src="assets/ui/wheel-pin.svg" alt=""></span></span>
         <b>Lucky Spin</b><small>${spins ? `${spins} free spin${spins > 1 ? 's' : ''} today` : `Spin for ${SPIN_COST} gems`}</small></button>
     </div>`;
 }
