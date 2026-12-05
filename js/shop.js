@@ -124,7 +124,7 @@ function renderTab() {
 }
 export function refreshBadges() {
   const R = rw.rewards();
-  const daily = rw.dailyReady(), spins = rw.freeSpinsLeft(SPIN_FREE);
+  const daily = rw.dailyAny(), spins = rw.freeSpinsLeft(SPIN_FREE);
   $('shop-badge').classList.toggle('hidden', !daily);
   $('btn-shop').classList.toggle('alert', daily);
   $('spin-badge').textContent = spins;
@@ -171,23 +171,31 @@ const CHEST = `<div class="mc-stage"><i class="mc-rays"></i><i class="mc-glow"><
 const chip = (e, big) => `<span class="pr ${big ? 'big' : ''}"><img src="${e.icon}" alt=""><b>${e.kind === 'item' ? '×' + e.n : fmt(e.n)}</b></span>`;
 
 function freeTab() {
-  const ready = rw.dailyReady(), di = rw.dailyIndex();
+  const ready = rw.dailyReady(), di = rw.dailyIndex(), missed = rw.missedDays();
+  const missedTotal = missed.reduce((a, i) => a + rw.missedValue(i), 0);
   const days = DAILY.map((b, i) => {
-    const state = i < di || (!ready && i === di) ? 'done' : i === di ? 'today' : 'later';
+    const mv = rw.missedValue(i);
+    const state = mv ? 'missed' : rw.dailyGot(i) ? 'done' : i === di ? 'today' : 'later';
     const es = entries(b);
     if (i === 6) return `<div class="day big ${state} shine"><div class="mc-txt"><span class="dn">Day 7</span><b>Mega<br>Chest</b>
       <span class="mc-loot">${es.map((e) => `<img src="${e.icon}" alt="">`).join('')}</span></div>${CHEST}
       ${state === 'done' ? '<i class="tick"></i>' : ''}</div>`;
+    if (mv) return `<button class="day missed" data-act="missed" data-i="${i}" aria-label="Collect ${mv} coins for missed day ${i + 1}">
+      <span class="dn">Day ${i + 1}</span><div class="dic"><img src="${COIN}" alt=""></div><b>+${fmt(mv)}</b><i class="miss-tag">MISSED</i></button>`;
     return `<div class="day ${state}"><span class="dn">Day ${i + 1}</span>
       <div class="dic">${es.slice(0, 2).map((e) => `<img src="${e.icon}" alt="">`).join('')}</div>
       <b>${es.length === 1 ? (es[0].kind === 'item' ? '×' + es[0].n : fmt(es[0].n)) : es.length + ' gifts'}</b>
       ${state === 'done' ? '<i class="tick"></i>' : ''}</div>`;
   }).join('');
   const adLeft = rw.adCoinsLeft(AD_COINS_PER_DAY), spins = rw.freeSpinsLeft(SPIN_FREE);
+  const sub = ready ? 'Your gift is ready!' : missed.length ? 'You missed a day, pick up the coins' : 'Come back tomorrow for more';
   return `<section class="sec daily-sec">
-      <div class="sec-title"><img src="assets/ui/gift.svg" alt="">Daily Reward<small>${ready ? 'Your gift is ready!' : 'Come back tomorrow for more'}</small></div>
+      <div class="sec-title"><img src="assets/ui/gift.svg" alt="">Daily Reward<small>${sub}</small></div>
       <div class="cal">${days}</div>
-      ${ready ? `<button class="btn play claim shine" data-act="claim">CLAIM DAY ${di + 1}</button>` : `<div class="claimed">Claimed · next gift in ${untilMidnight()}</div>`}
+      ${ready ? `<button class="btn play claim shine" data-act="claim">CLAIM DAY ${di + 1}</button>` : ''}
+      ${missed.length ? `<button class="btn missed-all" data-act="missed-all"><img src="${COIN}" alt="">Collect missed days · +${fmt(missedTotal)}</button>` : ''}
+      ${!ready && !missed.length ? `<div class="claimed">Claimed · next gift in ${untilMidnight()}</div>` : ''}
+      <p class="cal-note">Missed a day? It turns into coins: +${rw.MISSED_COINS} for yesterday, more for older days. After Day 7 a new week starts.</p>
     </section>
     <div class="free-row">
       <button class="free-card ad" data-act="adcoins" ${adLeft ? '' : 'disabled'}>
@@ -260,6 +268,10 @@ async function onAction(e) {
   if (act === 'claim') {
     const d = rw.claimDaily(); if (d < 0) return;
     give(DAILY[d], { title: `Day ${d + 1} Reward!`, sub: d === 6 ? 'You opened the Mega Chest!' : 'See you tomorrow for the next one' });
+  } else if (act === 'missed' || act === 'missed-all') {
+    const list = act === 'missed' ? [i] : rw.missedDays();
+    const coins = list.reduce((a, d) => a + rw.claimMissed(d), 0); if (!coins) return;
+    give({ coins }, { title: list.length > 1 ? 'Missed Days Collected!' : `Day ${list[0] + 1} Coins!`, sub: 'Claim every day for the full rewards' });
   } else if (act === 'adcoins') {
     if (!rw.adCoinsLeft(AD_COINS_PER_DAY)) return;
     ctx.sfx.click();

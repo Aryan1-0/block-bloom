@@ -25,7 +25,7 @@ export const ACHIEVEMENTS = [
 let R = {
   gems: 0, coins: 0, ach: {}, themes: { classic: true }, theme: 'classic',
   items: { hammer: 1, bomb: 1, rocket: 1, shuffle: 1 }, // a starter of each so players discover them
-  daily: { last: '', streak: 0 },   // daily reward calendar
+  daily: {},                        // daily reward calendar (see cycle())
   spins: { day: '', used: 0 },      // free wheel spins used today
   adCoins: { day: '', used: 0 },    // free coin ads watched today
 };
@@ -56,19 +56,38 @@ export function grant(b) {
 
 // ---- once-a-day things (local calendar day) ----
 export const today = (d = new Date()) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
-const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return today(d); };
-export const dailyReady = () => R.daily.last !== today();
-// which day of the 7-day calendar is next (0..6); a missed day restarts the streak
-export function dailyIndex() {
-  if (!dailyReady()) return (R.daily.streak - 1) % 7;
-  return R.daily.last === yesterday() ? R.daily.streak % 7 : 0;
+// Daily calendar: a 7-day cycle that follows the real calendar. Each day you can claim that day's reward.
+// A day you skipped turns into a "missed" tile you can still pick up later for coins:
+// 50 for yesterday, 100 for the day before, and so on. After day 7 the cycle starts over at Day 1.
+export const MISSED_COINS = 50;
+const dayNum = (d = new Date()) => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);
+function cycle() {
+  const t = dayNum(), D = R.daily;
+  if (typeof D.start !== 'number') {
+    // move older saves ({ last, streak }) onto the cycle, keeping the days already claimed
+    if (D.last) {
+      const [y, m, d] = D.last.split('-').map(Number), last = dayNum(new Date(y, m - 1, d)), k = Math.max(0, (D.streak - 1) % 7);
+      R.daily = { start: last - k, got: Array.from({ length: 7 }, (_, i) => i <= k) };
+    } else R.daily = { start: t, got: new Array(7).fill(false) };
+    save();
+  }
+  if (t - R.daily.start >= 7 || t < R.daily.start) { R.daily = { start: t, got: new Array(7).fill(false) }; save(); }
+  return t - R.daily.start;
 }
+export const dailyIndex = () => cycle();
+export const dailyReady = () => { const t = cycle(); return !R.daily.got[t]; };
+export const dailyGot = (i) => { cycle(); return !!R.daily.got[i]; };
+// coins a missed day is still worth (0 if it isn't missed)
+export function missedValue(i) { const t = cycle(); return i < t && !R.daily.got[i] ? MISSED_COINS * (t - i) : 0; }
+export const missedDays = () => { const t = cycle(); return [...Array(t).keys()].filter((i) => !R.daily.got[i]); };
+export const dailyAny = () => dailyReady() || missedDays().length > 0;
 export function claimDaily() {
-  if (!dailyReady()) return -1;
-  const i = dailyIndex();
-  R.daily = { last: today(), streak: i === 0 ? 1 : R.daily.streak + 1 };
-  save();
-  return i;
+  const t = cycle(); if (R.daily.got[t]) return -1;
+  R.daily.got[t] = true; save(); return t;
+}
+export function claimMissed(i) {
+  const v = missedValue(i); if (!v) return 0;
+  R.daily.got[i] = true; save(); return v;
 }
 function perDay(key, limit) {
   if (R[key].day !== today()) R[key] = { day: today(), used: 0 };
@@ -78,13 +97,13 @@ export const freeSpinsLeft = (limit) => perDay('spins', limit);
 export function useFreeSpin(limit) { if (perDay('spins', limit) <= 0) return false; R.spins.used++; save(); return true; }
 export const adCoinsLeft = (limit) => perDay('adCoins', limit);
 export function useAdCoins(limit) { if (perDay('adCoins', limit) <= 0) return false; R.adCoins.used++; save(); return true; }
-// test only: pretend a day has passed, keeping the streak (the last claim becomes "yesterday")
+// test only: pretend a day has passed (today's reward, if not claimed, becomes a missed day)
 export function nextDayForTest() {
-  if (R.daily.last) R.daily.last = yesterday();
+  cycle(); R.daily.start -= 1;
   R.spins = { day: '', used: 0 }; R.adCoins = { day: '', used: 0 }; save();
-  return dailyIndex() + 1;
+  return cycle() + 1;
 }
-export function resetDailyForTest() { R.daily.last = ''; R.spins = { day: '', used: 0 }; R.adCoins = { day: '', used: 0 }; save(); }
+export function resetDailyForTest() { R.daily = { start: dayNum(), got: new Array(7).fill(false) }; R.spins = { day: '', used: 0 }; R.adCoins = { day: '', used: 0 }; save(); }
 
 export function unlock(id) {
   if (R.ach[id]) return false;
