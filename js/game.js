@@ -2,7 +2,7 @@
 import { BLOCK_COLORS, UI, THEMES, blockSprite, roundRect, setTheme, themeColors } from './palette.js';
 import { SHAPES, randomPiece, difficulty } from './pieces.js';
 import { sfx, unlockAudio, setSoundEnabled, setMusicEnabled, setHaptics, buzz, duck } from './audio.js';
-import { FX, drawCoin } from './fx.js';
+import { FX, drawGem, starPath } from './fx.js';
 import * as store from './storage.js';
 import * as rw from './rewards.js';
 import { showRewardedAd, adsAvailable } from './ads.js';
@@ -17,14 +17,16 @@ const fx = new FX($('fx'), FONT);
 const handImg = new Image(); handImg.src = 'assets/ui/hand.svg';
 
 // ---------- state ----------
-let board, tray, score, combo, sinceClear, over, gemsThisGame = 0;
+let board, tray, score, combo, sinceClear, over, coinsThisGame = 0;
 let best = 0, bestAtStart = 0, newRecordShown = false;
 // revive: once per game, when no piece fits, the player can pay gems or watch an ad to clear room
-const REVIVE_COST = 50, REVIVE_SECONDS = 8, REVIVES_PER_GAME = 1;
+const REVIVE_COSTS = [25, 50, 100], REVIVE_SECONDS = 8, REVIVES_PER_GAME = REVIVE_COSTS.length; // each revive costs more
+const reviveCost = () => REVIVE_COSTS[Math.min(revivesUsed, REVIVE_COSTS.length - 1)];
 let stuck = false, revivesUsed = 0, reviveTimer = 0, reviveEnd = 0;
-// coins: some dealt pieces carry a coin on one block; clear that block to collect it
-const COIN_CHANCE = 0.3, COIN_VALUE = 10;
-let coinCells = [];
+// gems are rare: some dealt pieces carry a gem on one block; clear that block to collect it.
+// coins are the everyday currency, earned from every line you clear.
+const GEM_CHANCE = 0.12, GEM_VALUE = 2, LINE_COINS = 5;
+let gemCells = [];
 // power-ups
 let armed = null, aim = null, hover = null, pwBusy = false, pfx = [], trayOut = 0, rescue = false;
 const pwImg = {};
@@ -144,16 +146,16 @@ function applyLevel(announce) {
   }
 }
 function deal(t) {
-  tray = t.map((p) => (p && p.coin == null && !tutorial && Math.random() < COIN_CHANCE ? { ...p, coin: Math.floor(Math.random() * shapeOf(p).cells.length) } : p));
+  tray = t.map((p) => (p && p.gem == null && !tutorial && Math.random() < GEM_CHANCE ? { ...p, gem: Math.floor(Math.random() * shapeOf(p).cells.length) } : p));
   dealT0 = now();
   [0, 1, 2].forEach((i) => sfx.deal(i));
 }
 
 // ---------- lifecycle ----------
 function newGame() {
-  board = new Array(N * N).fill(0); coinCells = new Array(N * N).fill(0);
+  board = new Array(N * N).fill(0); gemCells = new Array(N * N).fill(0);
   disarm();
-  score = 0; combo = 0; sinceClear = 0; over = false; gemsThisGame = 0;
+  score = 0; combo = 0; sinceClear = 0; over = false; coinsThisGame = 0;
   closeRevive(); revivesUsed = 0;
   dispScore = 0; bestAtStart = best; newRecordShown = false;
   clearing = []; pops = [];
@@ -167,7 +169,7 @@ function newGame() {
 
 function startTutorial() {
   // A nearly-finished bottom row and a 2-block piece that completes it: instant first win.
-  board = new Array(N * N).fill(0); coinCells = new Array(N * N).fill(0);
+  board = new Array(N * N).fill(0); gemCells = new Array(N * N).fill(0);
   for (let c = 0; c < N - 2; c++) board[idx(N - 1, c)] = 1 + (c % 7);
   board[idx(N - 2, 0)] = 6; board[idx(N - 2, 1)] = 6; board[idx(N - 3, 0)] = 6; // leftovers, so the first clear isn't a "perfect"
   tray = null;
@@ -195,14 +197,14 @@ function finishTutorial(msg) {
 
 function persist() {
   if (over) { store.clearState(); return; }
-  store.saveState({ v: 1, n: N, board, tray, score, combo, sinceClear, bestAtStart, gemsThisGame, revivesUsed, coins: coinCells.reduce((a, v, i) => (v ? a.concat(i) : a), []) });
+  store.saveState({ v: 1, n: N, board, tray, score, combo, sinceClear, bestAtStart, coinsThisGame, revivesUsed, gemCells: gemCells.reduce((a, v, i) => (v ? a.concat(i) : a), []) });
 }
 function restore() {
   const s = store.loadState();
   if (!s || s.v !== 1 || (s.n || 8) !== N || !Array.isArray(s.board) || s.board.length !== N * N) return false;
   board = s.board; tray = s.tray;
-  coinCells = new Array(N * N).fill(0); (s.coins || []).forEach((i) => { if (board[i]) coinCells[i] = 1; }); score = s.score | 0; combo = s.combo | 0; sinceClear = s.sinceClear | 0;
-  gemsThisGame = s.gemsThisGame | 0; revivesUsed = s.revivesUsed | 0;
+  gemCells = new Array(N * N).fill(0); (s.gemCells || []).forEach((i) => { if (board[i]) gemCells[i] = 1; }); score = s.score | 0; combo = s.combo | 0; sinceClear = s.sinceClear | 0;
+  coinsThisGame = s.coinsThisGame | 0; revivesUsed = s.revivesUsed | 0;
   bestAtStart = s.bestAtStart ?? best; over = false; dispScore = score;
   if (score > best) { best = score; store.saveBest(best); }
   applyLevel(false);
@@ -217,7 +219,7 @@ function place(slot, r0, c0) {
   const shape = shapeOf(piece);
   const t = now();
   const { ix, iy, cell } = L;
-  shape.cells.forEach(([r, c], k) => { if (piece.coin === k) coinCells[idx(r0 + r, c0 + c)] = 1; });
+  shape.cells.forEach(([r, c], k) => { if (piece.gem === k) gemCells[idx(r0 + r, c0 + c)] = 1; });
   for (const [r, c] of shape.cells) {
     board[idx(r0 + r, c0 + c)] = piece.color;
     pops.push({ r: r0 + r, c: c0 + c, t0: t, color: piece.color });
@@ -239,10 +241,10 @@ function place(slot, r0, c0) {
     score += pts;
     stats.lines += lines; store.saveStats(stats);
 
-    // rewards: 1 gem per line, +1 per combo step beyond the first, +5 for perfect
-    const gems = lines + Math.max(0, combo - 1) + (perfect ? 5 : 0);
-    gemsThisGame += gems; rw.addGems(gems);
-    flyGems(gems, rows, cols);
+    // rewards: 5 coins per line, +5 per combo step beyond the first, +50 for perfect
+    const coins = (lines + Math.max(0, combo - 1)) * LINE_COINS + (perfect ? 50 : 0);
+    coinsThisGame += coins; rw.addCoins(coins);
+    flyLineCoins(coins, rows, cols);
 
     // feedback
     const level = perfect ? 3 : lines >= 4 ? 3 : lines === 3 ? 2 : lines === 2 ? 1 : combo >= 3 ? 1 : 0;
@@ -311,21 +313,24 @@ function offerRevive(canRevive = true, hasPw = false) {
   setTimeout(() => {
     if (!stuck) return;
     $('revive-score').textContent = score.toLocaleString();
-    $('revive-cost').textContent = REVIVE_COST;
+    $('revive-cost').textContent = reviveCost();
+    $('revive-left').innerHTML = canRevive
+      ? `<span>Revives left</span>${REVIVE_COSTS.map((_, i) => `<i class="${i < REVIVES_PER_GAME - revivesUsed ? 'on' : ''}"></i>`).join('')}`
+      : '<span>No revives left</span>';
     refreshReviveGems();
     $('btn-revive-ad').disabled = !adsAvailable();
     $('btn-revive-gems').classList.toggle('hidden', !canRevive);
     $('btn-revive-ad').classList.toggle('hidden', !canRevive);
     $('btn-revive-pw').classList.toggle('hidden', !hasPw);
-    $('revive-pw-have').innerHTML = ITEM_ORDER.filter((k) => rw.rewards().items[k] > 0).slice(0, 3)
-      .map((k) => `<img src="${ITEMS[k].icon}" alt="">${rw.rewards().items[k]}`).join(' ');
+    $('revive-pw-have').innerHTML = ITEM_ORDER.filter((k) => rw.rewards().items[k] > 0)
+      .map((k) => `<img src="${ITEMS[k].icon}" alt="">`).join('');
     $('revive-sub-txt').textContent = canRevive ? 'Revive to clear room on the board' : 'Use a power-up to clear room on the board';
     show('revive');
     startReviveClock(REVIVE_SECONDS * 1000);
   }, 650);
 }
 function refreshReviveGems() {
-  const poor = rw.rewards().gems < REVIVE_COST;
+  const poor = rw.rewards().gems < reviveCost();
   $('btn-revive-gems').disabled = poor;
   $('btn-revive-gems').querySelector('.rl').textContent = poor ? 'Need gems' : 'Revive';
 }
@@ -384,7 +389,7 @@ function doRevive(how) {
 $('btn-revive-gems').addEventListener('click', () => {
   unlockAudio();
   if (!stuck) return;
-  if (!rw.spendGems(REVIVE_COST)) { sfx.invalid(); return; }
+  if (!rw.spendGems(reviveCost())) { sfx.invalid(); return; }
   sfx.buy(); doRevive('gems');
 });
 $('btn-revive-ad').addEventListener('click', async () => {
@@ -619,7 +624,7 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearc
       if (over || stuck) return;
       if (tutorial) finishTutorial('');
       // fill everything except isolated single holes, and deal pieces too big for them -> stuck
-      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { board[idx(r, c)] = (2 * r + c) % 5 === 0 ? 0 : 1 + ((r + c) % 7); coinCells[idx(r, c)] = board[idx(r, c)] && (r * 3 + c) % 11 === 0 ? 1 : 0; }
+      for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) { board[idx(r, c)] = (2 * r + c) % 5 === 0 ? 0 : 1 + ((r + c) % 7); gemCells[idx(r, c)] = board[idx(r, c)] && (r * 3 + c) % 11 === 0 ? 1 : 0; }
       if (score === 0) score = 50; // revive is only offered once you have a score
       deal([{ shape: 9, color: 2 }, { shape: 1, color: 5 }, { shape: 3, color: 7 }]);
       updateHud(); persist(); checkStuck();
@@ -641,34 +646,34 @@ function clearLines(rows, cols, cr, cc, t) {
   if (rows.length + cols.length >= 2) fx.ring(p.x, p.y, cell * 7, 'rgba(255,214,90,0.7)', 10, 0.75);
 }
 
-// Removes blocks with the pop animation; coins on them fly to the coin counter. Returns blocks removed.
+// Removes blocks with the pop animation; gems on them fly to the gem counter. Returns blocks removed.
 function clearCells(list, t) {
   const got = [];
   let n = 0;
   for (const { r, c, delay } of list) {
     const k = idx(r, c);
     if (!board[k]) continue; // revive and power-ups can hit empty cells
-    clearing.push({ r, c, color: BLOCK_COLORS[board[k]], t0: t, delay, coin: coinCells[k] });
-    if (coinCells[k]) { coinCells[k] = 0; got.push({ r, c, delay }); }
+    clearing.push({ r, c, color: BLOCK_COLORS[board[k]], t0: t, delay, gem: gemCells[k] });
+    if (gemCells[k]) { gemCells[k] = 0; got.push({ r, c, delay }); }
     board[k] = 0; n++;
   }
   if (got.length) {
-    const amount = got.length * COIN_VALUE;
-    rw.addCoins(amount); pendingCoins += amount;
-    got.forEach(({ r, c, delay }) => walletFly('coins', [view(L.ix + (c + 0.5) * L.cell, L.iy + (r + 0.5) * L.cell)], COIN_VALUE, (delay + 200) / 1000, L.cell * 0.7));
+    const amount = got.length * GEM_VALUE;
+    rw.addGems(amount); pendingGems += amount;
+    got.forEach(({ r, c, delay }) => walletFly('gems', [view(L.ix + (c + 0.5) * L.cell, L.iy + (r + 0.5) * L.cell)], GEM_VALUE, (delay + 200) / 1000, L.cell * 0.75));
   }
   return n;
 }
 
-// Gems pop out of the cleared lines, hang for a beat, then zip into the gem counter.
-function flyGems(n, rows, cols) {
+// Coins pop out of the cleared lines, hang for a beat, then zip into the coin counter.
+function flyLineCoins(n, rows, cols) {
   const { ix, iy, cell } = L;
   const srcs = [];
   rows.forEach((r) => { for (let c = 1; c < N; c += 2) srcs.push(view(ix + (c + 0.5) * cell, iy + (r + 0.5) * cell)); });
   cols.forEach((c) => { for (let r = 1; r < N; r += 2) srcs.push(view(ix + (c + 0.5) * cell, iy + (r + 0.5) * cell)); });
   srcs.sort(() => Math.random() - 0.5);
-  pendingGems += n;
-  walletFly('gems', srcs, n, 0.25, cell * 0.62);
+  pendingCoins += n;
+  walletFly('coins', srcs, n, 0.25, cell * 0.62);
 }
 const shopOpen = () => !$('shop').classList.contains('hidden');
 function walletIcon(kind) { return $(shopOpen() ? (kind === 'coins' ? 'shop-coin-icon' : 'shop-gem-icon') : (kind === 'coins' ? 'coin-icon' : 'gem-icon')); }
@@ -742,7 +747,7 @@ function showGameOver() {
   const starsN = record ? 3 : score >= best * 0.6 ? 2 : 1;
   $('over-title').textContent = record ? 'New Record!' : 'No More Space';
   $('over-best').textContent = best.toLocaleString();
-  $('over-gems').textContent = '+0';
+  $('over-coins').textContent = '+0';
   $('over').classList.toggle('record', record);
   const stars = [...document.querySelectorAll('#over .stars img')];
   stars.forEach((s) => s.classList.remove('on'));
@@ -763,13 +768,13 @@ function showGameOver() {
       const after = 150 + starsN * 280;
       if (record) setTimeout(() => { sfx.record(); duck(1500); fx.cannons(110); }, after);
       // gems earned this game tick up
-      if (gemsThisGame > 0) setTimeout(() => {
-        const ge = $('over-gems'), chip = $('over-gem-chip'), t1 = now(), d = Math.min(900, 200 + gemsThisGame * 40);
+      if (coinsThisGame > 0) setTimeout(() => {
+        const ge = $('over-coins'), chip = $('over-coin-chip'), t1 = now(), d = Math.min(900, 200 + coinsThisGame * 40);
         let shown = 0;
         (function tick() {
-          const v = Math.round(gemsThisGame * clamp01((now() - t1) / d));
+          const v = Math.round(coinsThisGame * clamp01((now() - t1) / d));
           if (v !== shown) { shown = v; ge.textContent = '+' + v; sfx.coin(); chip.classList.remove('counting'); void chip.offsetWidth; chip.classList.add('counting'); }
-          if (v < gemsThisGame) setTimeout(tick, 70);
+          if (v < coinsThisGame) setTimeout(tick, 70);
         })();
       }, after + (record ? 400 : 100));
     }
@@ -973,16 +978,22 @@ function drawPiece(piece, x, y, cell, alpha = 1, colorOverride, scale = 1) {
     const nb = has ? (has.has((r - 1) * 16 + c) ? 1 : 0) | (has.has(r * 16 + c + 1) ? 2 : 0) | (has.has((r + 1) * 16 + c) ? 4 : 0) | (has.has(r * 16 + c - 1) ? 8 : 0) : 0;
     const px = cx + (bx - cx) * scale, py = cy + (by - cy) * scale, ps = sz * scale;
     drawBlock(px, py, ps, col, alpha, nb);
-    if (piece.coin === k && !colorOverride) coinOn(px, py, ps, alpha);
+    if (piece.gem === k && !colorOverride) gemOn(px, py, ps, alpha);
   });
 }
 
-// spinning coin sitting on a block
-function coinOn(x, y, s, alpha = 1, ph = 0) {
+// sparkling gem sitting on a block
+function gemOn(x, y, s, alpha = 1, ph = 0) {
   const t = now();
   if (alpha !== 1) g.globalAlpha = alpha;
-  const spin = Math.cos(t / 520 + ph);
-  drawCoin(g, x + s / 2, y + s / 2, s * 0.64, spin);
+  const cx = x + s / 2, cy = y + s / 2 + Math.sin(t / 380 + ph) * s * 0.04;
+  g.save(); g.globalCompositeOperation = 'lighter';
+  const gl = g.createRadialGradient(cx, cy, 0, cx, cy, s * 0.5);
+  gl.addColorStop(0, `rgba(150,235,255,${0.35 + 0.2 * Math.sin(t / 250 + ph)})`); gl.addColorStop(1, 'rgba(150,235,255,0)');
+  g.fillStyle = gl; g.fillRect(x, y, s, s); g.restore();
+  drawGem(g, cx, cy, s * 0.66, Math.sin(t / 600 + ph) * 0.12);
+  const tw = (((t / 900 + ph) % 1) + 1) % 1; // little twinkle
+  if (tw < 0.25) { const k = Math.sin((tw / 0.25) * Math.PI); g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = `rgba(255,255,255,${k})`; starPath(g, cx - s * 0.16, cy - s * 0.18, s * 0.13 * k + 0.01, 0.25, 4, 0); g.fill(); g.restore(); }
   if (alpha !== 1) g.globalAlpha = 1;
 }
 
@@ -1067,7 +1078,7 @@ function render(t, dt) {
         nb = (same(r - 1, c) ? 1 : 0) | (same(r, c + 1) ? 2 : 0) | (same(r + 1, c) ? 4 : 0) | (same(r, c - 1) ? 8 : 0);
       }
       drawBlock(x + gap / 2 + ox, y + gap / 2 + ox, s, col, 1, nb);
-      if (coinCells[idx(r, c)] && !(over && (N - 1 - r) / N < overP)) coinOn(x + gap / 2 + ox, y + gap / 2 + ox, s, 1, r * 1.3 + c * 0.7);
+      if (gemCells[idx(r, c)] && !(over && (N - 1 - r) / N < overP)) gemOn(x + gap / 2 + ox, y + gap / 2 + ox, s, 1, r * 1.3 + c * 0.7);
     }
   }
   // aiming a power-up: dim the board, light up what it will hit
@@ -1129,7 +1140,7 @@ function render(t, dt) {
   clearing = clearing.filter((cl) => {
     const k = (t - cl.t0 - cl.delay) / 280;
     const x = ix + cl.c * cell + gap / 2, y = iy + cl.r * cell + gap / 2, s = cell - gap;
-    if (k < 0) { drawBlock(x, y, s, cl.color); if (cl.coin) coinOn(x, y, s); return true; }
+    if (k < 0) { drawBlock(x, y, s, cl.color); if (cl.gem) gemOn(x, y, s); return true; }
     if (!cl.burst) {
       cl.burst = true;
       const p = view(x + s / 2, y + s / 2);

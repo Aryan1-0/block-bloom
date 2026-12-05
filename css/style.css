@@ -90,11 +90,11 @@ body::before {
 @keyframes gemplus { 0% { opacity: 0; transform: translate(-50%, -4px) scale(.6); } 20% { opacity: 1; transform: translate(-50%, 4px) scale(1.15); } 100% { opacity: 0; transform: translate(-50%, 18px); } }
 
 .round-btn {
-  width: 44px; height: 44px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; padding: 0;
+  width: 38px; height: 38px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; padding: 0;
   background: linear-gradient(180deg, #4F86FF, var(--btn)); border: 3px solid var(--ink);
   box-shadow: inset 0 3px 0 rgba(255,255,255,.35), inset 0 -4px 0 rgba(0,0,0,.2), 0 4px 0 var(--ink);
 }
-.round-btn img { width: 30px; height: 30px; }
+.round-btn img { width: 26px; height: 26px; }
 .round-btn:active { transform: translateY(3px); box-shadow: inset 0 3px 0 rgba(255,255,255,.35), 0 1px 0 var(--ink); }
 
 .score {
@@ -358,7 +358,7 @@ body::before {
   .hud-right { gap: 6px; }
   .chip { font-size: 18px; height: 34px; padding: 0 10px 0 4px; gap: 4px; }
   .chip img, .gem-pill img, .coin-pill img { width: 22px; height: 22px; }
-  .round-btn { width: 38px; height: 38px; } .round-btn img { width: 26px; height: 26px; }
+  .round-btn { width: 34px; height: 34px; } .round-btn img { width: 23px; height: 23px; }
 }
 
 /* score row: Spin | score | Shop */
@@ -409,9 +409,15 @@ body::before {
 
 /* revive: power-up option */
 .revive-btn.pw-btn { background: linear-gradient(180deg, #C77DFF, #7A22D6); box-shadow: inset 0 3px 0 rgba(255,255,255,.4), inset 0 -5px 0 #4A0E9A, 0 5px 0 var(--ink); }
-.revive-btn .cost.pw-have { gap: 2px; font-size: 16px; }
-.revive-btn .cost.pw-have img { width: 18px; height: 18px; margin-left: 4px; }
-.revive-btn .cost.pw-have:empty { display: none; }
+.pw-stack { display: flex; align-items: center; flex: none; padding: 3px 8px 3px 14px; border-radius: 999px; background: var(--ink); }
+.pw-stack img { width: 26px; height: 26px; margin-left: -9px; filter: drop-shadow(0 2px 0 rgba(0,0,0,.45)); }
+.pw-stack:empty { display: none; }
+.revive-btn.pw-btn .rl { font-size: 21px; }
+.revive-left { display: flex; align-items: center; justify-content: center; gap: 6px; margin: -6px 0 10px; font: 800 13px var(--font); color: var(--text-soft); }
+.revive-left span { margin-right: 4px; }
+.revive-left i { width: 16px; height: 16px; border-radius: 50%; background: rgba(0,0,0,.35); border: 2.5px solid var(--ink); }
+.revive-left i.on { background: radial-gradient(circle at 40% 35%, #B4FFD0, var(--success)); box-shadow: 0 0 8px rgba(20,211,94,.8); }
+.coin-row.counting { animation: coinbump .25s ease-out; }
 
 /* ---------- shop ---------- */
 .panel.shop-panel { width: min(440px, calc(100vw - 24px)); min-width: 0; max-height: 90dvh; padding: 18px 12px 12px; }
@@ -425,7 +431,7 @@ body::before {
 .coin-row { color: #FFE15A; }
 .tabs { display: flex; gap: 6px; overflow-x: auto; padding: 4px 4px 10px; scrollbar-width: none; flex: none; }
 .tabs::-webkit-scrollbar { display: none; }
-.tabs button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 64px; padding: 6px 8px 5px; cursor: pointer;
+.tabs button { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 64px; padding: 6px 8px 5px; cursor: pointer;
   border-radius: 14px; border: 3px solid var(--ink); background: rgba(8,18,90,.5); color: var(--text-soft);
   font: 12.5px var(--font-display); letter-spacing: .03em; box-shadow: 0 3px 0 var(--ink); transition: transform .1s; }
 .tabs button img { width: 26px; height: 26px; filter: drop-shadow(0 2px 0 rgba(11,26,107,.6)); }
@@ -620,3 +626,15 @@ body::before {
 .co-price { font: 38px var(--font-display); color: #0E9C55; }
 .co-note { font: 700 12.5px var(--font); color: #5B6080; margin: 6px 0 2px; line-height: 1.35; }
 .co-box .link-btn { color: #5B6080; }
+
+/* Coins & Gems tab sections */
+.sec-head { display: flex; align-items: center; gap: 8px; font: 21px var(--font-display); text-shadow: var(--outline); padding: 4px 2px 0; scroll-margin-top: 4px; }
+.sec-head img { width: 28px; height: 28px; filter: drop-shadow(0 2px 0 rgba(11,26,107,.6)); }
+.sec-head small { margin-left: auto; font: 800 12px var(--font); color: var(--text-soft); text-shadow: none; }
+.tabs button img[src*="treasure"] { width: 30px; height: 30px; margin: -2px 0; }
+@media (max-width: 460px) {
+  .tabs { gap: 4px; overflow: visible; padding: 4px 0 10px; }
+  .tabs button { flex: 1 1 0; min-width: 0; padding: 5px 2px 4px; font-size: 10.5px; line-height: 1.05; letter-spacing: 0; border-width: 2.5px; border-radius: 12px; justify-content: flex-start; }
+  .tabs button span { text-align: center; }
+  .tabs button img { width: 24px; height: 24px; }
+}

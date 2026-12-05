@@ -66,16 +66,15 @@ const gemsWorth = (b) => (b.gems || 0) + (b.coins || 0) / COINS_PER_GEM
   + Object.entries(b.items || {}).reduce((s, [id, n]) => s + (ITEMS[id].price * n) / COINS_PER_GEM, 0);
 const label = (b) => entries(b).map((e) => (e.kind === 'item' ? `${e.n} ${ITEMS[e.id].name}` : `${fmt(e.n)} ${e.kind}`)).join(', ');
 
-let ctx = null, tab = 'free', focusItem = null;
+let ctx = null, tab = 'free', focusItem = null, focusSec = null;
 const imgs = {};
 function img(src) { if (!imgs[src]) { imgs[src] = new Image(); imgs[src].src = src; } return imgs[src]; }
 
 const TABS = [
   ['free', 'Free', 'assets/ui/gift.svg'],
   ['items', 'Power-ups', 'assets/ui/rocket.svg'],
-  ['coins', 'Coins', COIN],
+  ['money', 'Coins & Gems', 'assets/ui/treasure.svg'],
   ['packs', 'Packs', 'assets/ui/star.svg'],
-  ['gems', 'Gems', GEM],
   ['themes', 'Themes', 'assets/ui/crown.svg'],
 ];
 
@@ -94,12 +93,15 @@ export function initShop(c) {
 }
 
 // ---------- shop ----------
+// 'coins' and 'gems' both live on the Coins & Gems tab; scroll to the right section
 export function openShop(which = 'free', item = null) {
   focusItem = item;
+  if (which === 'coins' || which === 'gems') { focusSec = which; which = 'money'; }
   $('shop').classList.remove('hidden');
   setTab(which);
 }
 function setTab(id) {
+  if (id === 'coins' || id === 'gems') { focusSec = id; id = 'money'; }
   tab = id;
   [...$('shop-tabs').children].forEach((b) => b.classList.toggle('on', b.dataset.tab === id));
   $('shop-tabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
@@ -109,8 +111,9 @@ export function refreshShop() { if (!$('shop').classList.contains('hidden')) ren
 function renderTab() {
   const body = $('shop-body');
   body.className = 'shop-body tab-' + tab;
-  body.innerHTML = ({ free: freeTab, items: itemsTab, coins: coinsTab, packs: packsTab, gems: gemsTab, themes: themesTab })[tab]();
+  body.innerHTML = ({ free: freeTab, items: itemsTab, money: moneyTab, packs: packsTab, themes: themesTab })[tab]();
   body.scrollTop = 0;
+  if (focusSec && tab === 'money') { body.querySelector(`[data-sec="${focusSec}"]`)?.scrollIntoView({ block: 'start' }); focusSec = null; }
   if (tab === 'themes') ctx.renderThemes();
   if (focusItem && tab === 'items') {
     const row = body.querySelector(`[data-row="${focusItem}"]`);
@@ -167,7 +170,7 @@ function untilMidnight() {
 }
 function itemsTab() {
   const R = rw.rewards();
-  return `<p class="tab-note">Tap a power-up on the left of the board to use it. Earn coins by clearing <img src="${COIN}" alt=""> blocks.</p>` +
+  return `<p class="tab-note">Tap a power-up on the left of the board to use it. Every line you clear earns <img src="${COIN}" alt=""> coins.</p>` +
     ITEM_ORDER.map((id) => {
       const it = ITEMS[id], five = Math.round(it.price * 5 * 0.8);
       return `<div class="item-row" data-row="${id}">
@@ -179,6 +182,10 @@ function itemsTab() {
         </div></div>`;
     }).join('');
 }
+function moneyTab() {
+  return `<div class="sec-head" data-sec="gems"><img src="${GEM}" alt="">Gems<small>Revives, spins, themes</small></div>${gemsTab()}
+    <div class="sec-head" data-sec="coins"><img src="${COIN}" alt="">Coins<small>Power-ups</small></div>${coinsTab()}`;
+}
 function coinsTab() {
   const adLeft = rw.adCoinsLeft(AD_COINS_PER_DAY);
   return `<button class="free-card wide ad" data-act="adcoins" ${adLeft ? '' : 'disabled'}>
@@ -187,13 +194,13 @@ function coinsTab() {
       <span class="free-tag">FREE</span></button>
     <div class="grid2">${COIN_PACKS.map((p, i) => `<button class="pack-card coins ${p.hot ? 'hot' : ''}" data-act="coins" data-i="${i}">
       ${p.hot ? `<span class="ribbon">${p.hot}</span>` : ''}${p.tag ? `<span class="bonus">${p.tag}</span>` : ''}
-      <span class="pile p${i}">${'<img src="' + COIN + '" alt="">'.repeat(i + 2)}</span>
+      <span class="pile p${i}">${('<img src="' + COIN + '" alt="">').repeat(i + 2)}</span>
       <b>${fmt(p.coins)}</b><span class="price gem"><img src="${GEM}" alt="">${p.gems}</span></button>`).join('')}</div>`;
 }
 function gemsTab() {
   return `<div class="grid2">${GEM_PACKS.map((p, i) => `<button class="pack-card gems ${p.hot ? 'hot' : ''}" data-act="gems" data-i="${i}">
       ${p.hot ? `<span class="ribbon">${p.hot}</span>` : ''}${p.tag ? `<span class="bonus">${p.tag}</span>` : ''}
-      <span class="pile p${i}">${'<img src="' + GEM + '" alt="">'.repeat(i + 2)}</span>
+      <span class="pile p${i}">${('<img src="' + GEM + '" alt="">').repeat(i + 2)}</span>
       <b>${fmt(p.gems)}</b><span class="price cash">${usd(p.price)}</span></button>`).join('')}</div>`;
 }
 function packsTab() {

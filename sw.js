@@ -1,13 +1,13 @@
 // Block Bloom service worker — caches the whole app so it runs fully offline.
 // Bump VERSION whenever you change any file so players get the update.
-const VERSION = 'bb-v17';
+const VERSION = 'bb-v18';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
   'css/palette.css', 'css/style.css',
   'js/game.js', 'js/palette.js', 'js/pieces.js', 'js/audio.js', 'js/storage.js', 'js/fx.js', 'js/rewards.js', 'js/ads.js', 'js/shop.js', 'js/billing.js',
   'assets/ui/crown.svg', 'assets/ui/gear.svg', 'assets/ui/star.svg', 'assets/ui/replay.svg',
   'assets/ui/gem.svg', 'assets/ui/trophy.svg', 'assets/ui/hand.svg', 'assets/ui/lock.svg',
-  ...['coin', 'bomb', 'rocket', 'hammer', 'shuffle', 'wheel', 'shop', 'gift'].map((n) => `assets/ui/${n}.svg`),
+  ...['coin', 'bomb', 'rocket', 'hammer', 'shuffle', 'wheel', 'shop', 'gift', 'treasure'].map((n) => `assets/ui/${n}.svg`),
   ...['jelly', 'fruit', 'chocolate'].flatMap((t) => [1, 2, 3, 4, 5, 6, 7].map((i) => `assets/themes/${t}/${i}.png`)),
   'assets/icons/icon.svg', 'assets/icons/favicon-32.png', 'assets/icons/apple-touch-icon.png',
   'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
