@@ -1,6 +1,6 @@
 // Block Bloom service worker — caches the whole app so it runs fully offline.
 // Bump VERSION whenever you change any file so players get the update.
-const VERSION = 'bb-v36';
+const VERSION = 'bb-v37';
 const ASSETS = [
   './', 'index.html', 'manifest.webmanifest',
   'css/palette.css', 'css/style.css',
@@ -9,7 +9,7 @@ const ASSETS = [
   'assets/ui/gem.svg', 'assets/ui/trophy.svg', 'assets/ui/hand.svg', 'assets/ui/lock.svg',
   ...['coin', 'bomb', 'rocket', 'hammer', 'shuffle', 'wheel', 'shop', 'gift', 'treasure', 'wheel-disc', 'wheel-pin'].map((n) => `assets/ui/${n}.svg`),
   ...['jelly', 'fruit', 'chocolate'].flatMap((t) => [1, 2, 3, 4, 5, 6, 7].map((i) => `assets/themes/${t}/${i}.png`)),
-  ...['great', 'excellent', 'amazing', 'outstanding', 'phenomenal', 'superb', 'wow', 'insane', 'legendary', 'unreal', 'stunning', 'dazzling', 'level_up', 'new_highscore'].map((n) => `assets/voice/${n}.mp3`),
+  ...['great', 'excellent', 'amazing', 'outstanding', 'phenomenal', 'superb', 'wow', 'insane', 'legendary', 'unreal', 'stunning', 'dazzling', 'level_up', 'new_highscore'].map((n) => `assets/voice/hype/${n}.mp3`),
   'assets/icons/icon.svg', 'assets/icons/favicon-32.png', 'assets/icons/apple-touch-icon.png',
   'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
   'assets/icons/maskable-192.png', 'assets/icons/maskable-512.png',

@@ -308,9 +308,7 @@ function place(slot, r0, c0) {
     const byLines = lines >= 6 ? 5 : lines === 5 ? 4 : lines === 4 ? 3 : lines === 3 ? 2 : lines === 2 ? 1 : 0;
     const byCombo = combo >= 10 ? 5 : combo >= 7 ? 4 : combo >= 5 ? 3 : combo >= 3 ? 2 : combo === 2 ? 1 : 0;
     const tier = perfect ? 6 : Math.max(byLines, byCombo);
-    const LINE_CALL = ['', 'great', 'excellent', 'amazing', 'outstanding', 'phenomenal'];
-    const COMBO_CALL = ['', '', 'wow', 'superb', 'insane', 'legendary'];
-    const call = perfect ? 'unreal' : byCombo > byLines ? COMBO_CALL[byCombo] : LINE_CALL[byLines];
+    const { word: call, speak } = byCombo > byLines && byCombo === 1 ? { word: '' } : pickCall(tier);
     const level = tier >= 3 ? 3 : tier;
     const praise = perfect ? 'PERFECT!' : byCombo > byLines && byCombo === 1 ? 'Good!' : call ? call[0].toUpperCase() + call.slice(1) + '!' : '';
     const c = view(L.bx + L.size / 2, L.by + L.size * 0.42);
@@ -322,7 +320,7 @@ function place(slot, r0, c0) {
     }
     sfx.clear(lines, combo);
     if (level >= 1) { setTimeout(() => sfx.praise(level), 140); duck(900); }
-    if (call) say(call, 0.22, tier);
+    if (call && speak) say(call, 0.22, tier);
     buzz(lines > 1 ? [25, 40, 35] : 30);
     shake = Math.min(16, 5 + lines * 3 + combo);
     if (level >= 2) flash();
@@ -679,13 +677,13 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearc
   menu.className = 'devmenu hidden';
   // each scenario sets up the board so dropping the first tray piece on the hinted spot triggers that voice
   const SCEN = [
-    ['great', 'Great', '2 lines'], ['excellent', 'Excellent', '3 lines'], ['amazing', 'Amazing', '4 lines'],
-    ['outstanding', 'Outstanding', '5 lines'], ['phenomenal', 'Phenomenal', '6 lines'],
-    ['wow', 'Wow', 'combo ×3'], ['superb', 'Superb', 'combo ×5'], ['insane', 'Insane', 'combo ×7'], ['legendary', 'Legendary', 'combo ×10'],
-    ['unreal', 'Unreal', 'perfect clear'], ['levelup', 'Level up + Stunning', 'level up & blast'], ['dazzling', 'Dazzling', 'level blast'],
-    ['highscore', 'New highscore', 'beat your best'],
+    ['great', '2 lines', 'Great · Superb'], ['excellent', '3 lines', 'Excellent · Wow · Great'], ['amazing', '4 lines', 'Amazing · Stunning · Dazzling'],
+    ['outstanding', '5 lines', 'Outstanding · Insane · Amazing'], ['phenomenal', '6 lines', 'Phenomenal · Legendary · Insane'],
+    ['wow', 'Combo ×3', 'Excellent · Wow · Great'], ['superb', 'Combo ×5', 'Amazing · Stunning · Dazzling'], ['insane', 'Combo ×7', 'Outstanding · Insane · Amazing'], ['legendary', 'Combo ×10', 'Phenomenal · Legendary · Insane'],
+    ['unreal', 'Perfect clear', 'Unreal · Legendary · Phenomenal'], ['levelup', 'Level up', 'Level up + Stunning'], ['dazzling', 'Level blast', 'Level up + Dazzling'],
+    ['highscore', 'New best', 'New highscore'],
   ];
-  menu.innerHTML = '<b>Voice test: pick one, then drop the piece on the glowing spot</b>' +
+  menu.innerHTML = '<b>Voice test: pick one, then drop the piece on the glowing spot (words are picked at random)</b>' +
     SCEN.map(([k, w, m]) => `<button data-scen="${k}">${w}<small>${m}</small></button>`).join('');
   document.body.appendChild(menu);
   menu.addEventListener('click', (e) => {
@@ -700,6 +698,7 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearc
     disarm();
     board = new Array(N * N).fill(0); gemCells = new Array(N * N).fill(0);
     clearing = []; pops = [];
+    lastCallT = 0;                     // test drops always speak
     const fill = (r, c) => { board[idx(r, c)] = 1 + ((r * 3 + c) % 7); };
     const rowsBut = (from, to, skip) => { for (let r = from; r <= to; r++) for (let c = 0; c < N; c++) if (!skip(c)) fill(r, c); };
     let piece = 0, hint = { r: N - 1, c: N - 1 }, sc = 1000, cb = 0, leftover = true;
@@ -930,6 +929,19 @@ function setTip(text) {
   if (!text) { el.classList.add('hidden'); return; }
   el.textContent = text; el.classList.remove('hidden');
   el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop');
+}
+// voice words per tier: picked at random, never the same word twice in a row, and small ones
+// stay quiet if a voice just played, so it never feels like the game repeats itself
+const CALLS = [[], ['great', 'superb'], ['excellent', 'wow', 'great'], ['amazing', 'stunning', 'dazzling'],
+  ['outstanding', 'insane', 'amazing'], ['phenomenal', 'legendary', 'insane'], ['unreal', 'legendary', 'phenomenal']];
+let lastCall = '', lastCallT = 0;
+function pickCall(tier) {
+  const pool = CALLS[Math.min(tier, CALLS.length - 1)].filter((w) => w !== lastCall);
+  if (!pool.length) return { word: '', speak: false };
+  const speak = tier > 2 || now() - lastCallT > 2500;
+  const word = pool[Math.floor(Math.random() * pool.length)];
+  lastCall = word; if (speak) lastCallT = now();
+  return { word, speak };
 }
 function bumpGems() { bumpWallet('gems'); }
 function flash() { const f = $('flash'); f.classList.remove('go'); void f.offsetWidth; f.classList.add('go'); }

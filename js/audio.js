@@ -64,16 +64,21 @@ function pop(f, at = 0, vol = 0.16, dur = 0.14) {
 }
 
 // major scale for rising combos
+// clear-run shapes (scale steps) and small key shifts, picked at random so clears don't sound copy-pasted
+const RUNS = [[0, 1, 2, 3, 4, 5, 6], [0, 2, 4, 2, 4, 6, 7], [0, 2, 1, 3, 2, 4, 5], [4, 2, 0, 2, 4, 5, 7], [0, 4, 2, 5, 3, 6, 7]];
+const KEYS = [1, 1.0595, 1.1225, 0.9439];
+let lastRun = -1;
 const SCALE = [523.25, 587.33, 659.25, 698.46, 783.99, 880.0, 987.77, 1046.5, 1174.66, 1318.51, 1396.91, 1567.98, 1760.0];
 
 // ---------- voice callouts (recorded clips in assets/voice, decoded once, played through the sfx chain) ----------
 const VOICES = ['great', 'excellent', 'amazing', 'outstanding', 'phenomenal', 'superb', 'wow', 'insane', 'legendary', 'unreal', 'stunning', 'dazzling', 'level_up', 'new_highscore'];
 const voiceBuf = {};
+export const VOICE_STYLE = 'hype'; // processed announcer set in assets/voice/hype (also: 'sweet', '' = plain)
 let voiceLoading = false, voiceSrc = null, voicePri = -1, voiceEnd = 0;
 function loadVoices() {
   if (voiceLoading || !ctx) return;
   voiceLoading = true;
-  VOICES.forEach((n) => fetch(`assets/voice/${n}.mp3`).then((r) => r.arrayBuffer())
+  VOICES.forEach((n) => fetch(`assets/voice/${VOICE_STYLE ? VOICE_STYLE + '/' : ''}${n}.mp3`).then((r) => r.arrayBuffer())
     .then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((buf) => { voiceBuf[n] = buf; }).catch(() => {}));
 }
 // say(name, delay, priority): a bigger moment cuts off a smaller one; equal/smaller ones wait their turn or are skipped
@@ -106,20 +111,29 @@ export const sfx = {
   pick()  { osc({ f: 600, to: 1200, type: 'square', dur: 0.06, vol: 0.12, lp: 4000 }); },
   hover() { osc({ f: 2200, type: 'square', dur: 0.018, vol: 0.035, lp: 6000 }); },
   place(cells = 4) {
-    osc({ f: 260, to: 55, type: 'sine', dur: 0.12, vol: 0.7 });                   // thump
-    osc({ f: 180, to: 90, type: 'square', dur: 0.05, vol: 0.18, lp: 1500 });       // body
-    nz({ dur: 0.04, vol: 0.35, type: 'bandpass', f: 3500, q: 1.2 });               // click
-    osc({ f: 700 + cells * 40, type: 'square', dur: 0.05, vol: 0.06, at: 0.01, lp: 5000 });
+    const v = 0.93 + Math.random() * 0.14;                                         // slight random pitch per drop
+    osc({ f: 260 * v, to: 55, type: 'sine', dur: 0.12, vol: 0.7 });               // thump
+    osc({ f: 180 * v, to: 90, type: 'square', dur: 0.05, vol: 0.18, lp: 1500 });   // body
+    nz({ dur: 0.04, vol: 0.35, type: 'bandpass', f: 3000 + Math.random() * 1200, q: 1.2 }); // click
+    osc({ f: (700 + cells * 40) * v, type: 'square', dur: 0.05, vol: 0.06, at: 0.01, lp: 5000 });
   },
   invalid() {
     osc({ f: 160, type: 'sawtooth', dur: 0.09, vol: 0.14, lp: 1200 });
     osc({ f: 120, type: 'sawtooth', dur: 0.14, vol: 0.14, at: 0.09, lp: 1200 });
   },
   clear(lines, combo) {
-    // fast rising run; each combo step starts the run higher
+    // a melodic run that changes every time: random pattern + key, never the same pattern twice in a row;
+    // each combo step still starts the run higher
     const start = Math.min((Math.max(1, combo) - 1) * 2, 6);
     const n = Math.min(3 + lines, 7);
-    for (let i = 0; i < n; i++) pop(SCALE[Math.min(start + i, SCALE.length - 1)], i * 0.045, 0.14, 0.12);
+    let pi; do pi = Math.floor(Math.random() * RUNS.length); while (pi === lastRun && RUNS.length > 1);
+    lastRun = pi;
+    const key = KEYS[Math.floor(Math.random() * KEYS.length)], gap = 0.038 + Math.random() * 0.016;
+    for (let i = 0; i < n; i++) {
+      const step = RUNS[pi][i % RUNS[pi].length] + Math.floor(i / RUNS[pi].length) * 2;
+      pop(SCALE[Math.min(start + step, SCALE.length - 1)] * key, i * gap, 0.14, 0.12);
+    }
+    if (lines >= 2) [0, 4].forEach((s2, j) => osc({ f: SCALE[Math.min(start + n + s2, SCALE.length - 1)] * key, type: 'triangle', dur: 0.35, vol: 0.07, at: n * gap + j * 0.02, rev: 0.3 })); // shimmer on top
     nz({ dur: 0.25, vol: 0.18, type: 'highpass', f: 2500, to: 9000, at: 0.02 });   // sweep
     osc({ f: 150, to: 40, type: 'sine', dur: 0.25, vol: 0.6 });                     // impact
     if (lines >= 2) { nz({ dur: 0.35, vol: 0.3, type: 'lowpass', f: 1200, to: 200 }); osc({ f: 90, to: 30, type: 'sine', dur: 0.4, vol: 0.7, at: 0.02 }); }

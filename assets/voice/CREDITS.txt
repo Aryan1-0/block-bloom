@@ -12,3 +12,5 @@ level_up, new_highscore
   License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
 
 All clips were trimmed, converted to mono 64 kbps MP3 and loudness-matched.
+
+hype/ and sweet/ are processed versions of the same clips (pitch shift, EQ, compression, echo) made with ffmpeg.

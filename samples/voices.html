@@ -8,6 +8,10 @@
   body { margin: 0; font-family: system-ui, sans-serif; background: #14205a; color: #fff; padding: 18px; }
   h1 { font-size: 20px; margin: 0 0 4px; }
   p { margin: 0 0 16px; opacity: .75; font-size: 13px; }
+  .styles { display: flex; gap: 8px; margin-bottom: 14px; }
+  .styles button { background: #24348a; color: #fff; border: 2px solid #3a4fb8; border-radius: 999px; padding: 8px 14px; font: 700 14px system-ui; cursor: pointer; }
+  .styles button.on { background: #ffc93c; color: #3a2400; border-color: #ffc93c; }
+  .styles small { font-size: 10px; opacity: .75; }
   .all { background: #ffc93c; color: #3a2400; border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 800; font-size: 15px; cursor: pointer; margin-bottom: 16px; }
   h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; margin: 18px 0 8px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
@@ -20,7 +24,12 @@
 </head>
 <body>
 <h1>Voice callouts</h1>
-<p>Tap any card to hear it, or play them all in order.</p>
+<p>Tap any card to hear it, or play them all in order. Switch the style to compare.</p>
+<div class="styles" id="styles">
+  <button data-s="hype" class="on">Hype <small>in game</small></button>
+  <button data-s="sweet">Sweet</button>
+  <button data-s="">Plain <small>old</small></button>
+</div>
 <button class="all" id="all">▶ Play all</button>
 <div id="list"></div>
 <script>
@@ -30,12 +39,17 @@ const groups = [
   ['Big moments', [['unreal', 'Unreal', 'perfect clear'], ['level_up', 'Level up', 'new level'], ['stunning', 'Stunning', 'level blast'], ['dazzling', 'Dazzling', 'level blast'], ['new_highscore', 'New highscore', 'new best score']]],
 ];
 const list = document.getElementById('list'), btns = [];
-let cur = null;
+let cur = null, style = 'hype';
+document.getElementById('styles').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  style = b.dataset.s;
+  document.querySelectorAll('#styles button').forEach((x) => x.classList.toggle('on', x === b));
+};
 function play(b) {
   return new Promise((done) => {
     if (cur) { cur.pause(); cur = null; }
     btns.forEach((x) => x.classList.remove('on'));
-    const a = new Audio('../assets/voice/' + b.dataset.f + '.mp3');
+    const a = new Audio('../assets/voice/' + (style ? style + '/' : '') + b.dataset.f + '.mp3');
     cur = a; b.classList.add('on');
     a.onended = () => { b.classList.remove('on'); done(); };
     a.play().catch(done);
