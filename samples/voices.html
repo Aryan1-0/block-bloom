@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block Bloom — voice callouts</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #14205a; color: #fff; padding: 18px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 16px; opacity: .75; font-size: 13px; }
+  .all { background: #ffc93c; color: #3a2400; border: 0; border-radius: 12px; padding: 12px 18px; font-weight: 800; font-size: 15px; cursor: pointer; margin-bottom: 16px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; opacity: .7; margin: 18px 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+  button.v { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; text-align: left; background: #24348a; color: #fff; border: 2px solid #3a4fb8; border-radius: 12px; padding: 12px 14px; cursor: pointer; font: inherit; }
+  button.v:hover { background: #2c3fa3; }
+  button.v.on { border-color: #ffc93c; background: #34479e; }
+  .w { font-size: 18px; font-weight: 800; }
+  .m { font-size: 12px; opacity: .7; }
+</style>
+</head>
+<body>
+<h1>Voice callouts</h1>
+<p>Tap any card to hear it, or play them all in order.</p>
+<button class="all" id="all">▶ Play all</button>
+<div id="list"></div>
+<script>
+const groups = [
+  ['Line clears', [['great', 'Great', '2 lines'], ['excellent', 'Excellent', '3 lines'], ['amazing', 'Amazing', '4 lines'], ['outstanding', 'Outstanding', '5 lines'], ['phenomenal', 'Phenomenal', '6+ lines']]],
+  ['Combo streaks', [['wow', 'Wow', 'combo ×3'], ['superb', 'Superb', 'combo ×5'], ['insane', 'Insane', 'combo ×7'], ['legendary', 'Legendary', 'combo ×10+']]],
+  ['Big moments', [['unreal', 'Unreal', 'perfect clear'], ['level_up', 'Level up', 'new level'], ['stunning', 'Stunning', 'level blast'], ['dazzling', 'Dazzling', 'level blast'], ['new_highscore', 'New highscore', 'new best score']]],
+];
+const list = document.getElementById('list'), btns = [];
+let cur = null;
+function play(b) {
+  return new Promise((done) => {
+    if (cur) { cur.pause(); cur = null; }
+    btns.forEach((x) => x.classList.remove('on'));
+    const a = new Audio('../assets/voice/' + b.dataset.f + '.mp3');
+    cur = a; b.classList.add('on');
+    a.onended = () => { b.classList.remove('on'); done(); };
+    a.play().catch(done);
+  });
+}
+groups.forEach(([title, items]) => {
+  const h = document.createElement('h2'); h.textContent = title; list.appendChild(h);
+  const g = document.createElement('div'); g.className = 'grid'; list.appendChild(g);
+  items.forEach(([f, w, m]) => {
+    const b = document.createElement('button'); b.className = 'v'; b.dataset.f = f;
+    b.innerHTML = `<span class="w">▶ ${w}</span><span class="m">${m}</span>`;
+    b.onclick = () => play(b);
+    g.appendChild(b); btns.push(b);
+  });
+});
+document.getElementById('all').onclick = async () => {
+  for (const b of btns) { await play(b); await new Promise((r) => setTimeout(r, 350)); }
+};
+</script>
+</body>
+</html>
