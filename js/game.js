@@ -36,6 +36,7 @@ N = Math.min(15, Math.max(6, settings.gridSize | 0 || 8));
 let stats = store.loadStats();
 let tutorial = 0;        // 0 off, 1 drag hint, 2 clear tip, 3 combo tip
 let tutMoves = 0;
+let testHint = null;     // test scenarios: { r, c } where tray[0] should go (hand + glowing ghost)
 
 // ---------- view / animation ----------
 let W = 0, H = 0, dpr = 1, L = {};
@@ -280,6 +281,7 @@ function place(slot, r0, c0) {
     pops.push({ r: r0 + r, c: c0 + c, t0: t, color: piece.color });
   }
   tray[slot] = null;
+  testHint = null;
   { const pc = view(ix + (c0 + shape.cols / 2) * cell, iy + (r0 + shape.rows / 2) * cell);
     fx.sparkle(pc.x, pc.y, 4, cell * 0.35, BLOCK_COLORS[piece.color].light, 140); }
   score += shape.cells.length * PTS_CELL;
@@ -672,7 +674,66 @@ function runPowerFx(t) {
 if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearchParams(location.search).has('dev')) {
   const bar = document.createElement('div');
   bar.className = 'devbar';
-  bar.innerHTML = '<span>TEST</span><button data-dev="gems">+100 Gems</button><button data-dev="coins">+1000 Coins</button><button data-dev="fill">Fill Board</button><button data-dev="daily">Reset Daily</button><button data-dev="nextday">Next Day</button>';
+  bar.innerHTML = '<span>TEST</span><button data-dev="gems">+100 Gems</button><button data-dev="coins">+1000 Coins</button><button data-dev="fill">Fill Board</button><button data-dev="daily">Reset Daily</button><button data-dev="nextday">Next Day</button><button data-dev="voices">Voices ▴</button>';
+  const menu = document.createElement('div');
+  menu.className = 'devmenu hidden';
+  // each scenario sets up the board so dropping the first tray piece on the hinted spot triggers that voice
+  const SCEN = [
+    ['great', 'Great', '2 lines'], ['excellent', 'Excellent', '3 lines'], ['amazing', 'Amazing', '4 lines'],
+    ['outstanding', 'Outstanding', '5 lines'], ['phenomenal', 'Phenomenal', '6 lines'],
+    ['wow', 'Wow', 'combo ×3'], ['superb', 'Superb', 'combo ×5'], ['insane', 'Insane', 'combo ×7'], ['legendary', 'Legendary', 'combo ×10'],
+    ['unreal', 'Unreal', 'perfect clear'], ['levelup', 'Level up + Stunning', 'level up & blast'], ['dazzling', 'Dazzling', 'level blast'],
+    ['highscore', 'New highscore', 'beat your best'],
+  ];
+  menu.innerHTML = '<b>Voice test: pick one, then drop the piece on the glowing spot</b>' +
+    SCEN.map(([k, w, m]) => `<button data-scen="${k}">${w}<small>${m}</small></button>`).join('');
+  document.body.appendChild(menu);
+  menu.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    menu.classList.add('hidden');
+    voiceScenario(b.dataset.scen, b.firstChild.textContent);
+  });
+  function voiceScenario(k, label) {
+    document.querySelectorAll('.overlay:not(.hidden) [data-close]').forEach((x) => x.click());
+    if (over || stuck) newGame();
+    if (tutorial) finishTutorial('');
+    disarm();
+    board = new Array(N * N).fill(0); gemCells = new Array(N * N).fill(0);
+    clearing = []; pops = [];
+    const fill = (r, c) => { board[idx(r, c)] = 1 + ((r * 3 + c) % 7); };
+    const rowsBut = (from, to, skip) => { for (let r = from; r <= to; r++) for (let c = 0; c < N; c++) if (!skip(c)) fill(r, c); };
+    let piece = 0, hint = { r: N - 1, c: N - 1 }, sc = 1000, cb = 0, leftover = true;
+    const vertical = { 2: 2, 3: 4, 4: 6, 5: 8 };
+    const lines = { great: 2, excellent: 3, amazing: 4, outstanding: 5 }[k];
+    const combos = { wow: 2, superb: 4, insane: 6, legendary: 9 }[k];
+    if (lines) {                       // k full rows waiting on the last column, filled by a k-tall bar
+      rowsBut(N - lines, N - 1, (c) => c === N - 1);
+      piece = vertical[lines]; hint = { r: N - lines, c: N - 1 };
+    } else if (k === 'phenomenal') {   // 3 rows + 3 columns all waiting on the bottom-right 3×3 corner
+      rowsBut(N - 3, N - 1, (c) => c >= N - 3);
+      for (let r = 0; r < N - 3; r++) for (let c = N - 3; c < N; c++) fill(r, c);
+      piece = 10; hint = { r: N - 3, c: N - 3 };
+    } else {                           // one row waiting on a single block
+      rowsBut(N - 1, N - 1, (c) => c === N - 1);
+      if (combos) cb = combos;         // the clear bumps the streak to 3 / 5 / 7 / 10
+      if (k === 'unreal') leftover = false;
+      if (k === 'levelup') { sc = LEVELS[1] - 10; hint = { r: 3, c: 3 }; board[idx(N - 1, 0)] = 0; }
+      if (k === 'dazzling') { sc = LEVELS[2] - 10; hint = { r: 3, c: 3 }; board[idx(N - 1, 0)] = 0; }
+      if (k === 'highscore') { if (best < 100) { best = 5000; store.saveBest(best); } sc = best - 5; hint = { r: 3, c: 3 }; board[idx(N - 1, 0)] = 0; }
+    }
+    if (leftover) fill(0, 0);          // keeps it from turning into a perfect clear
+    score = sc; dispScore = sc; combo = cb; sinceClear = 0;
+    bestAtStart = Math.max(best, 1); newRecordShown = false;
+    if (k === 'highscore') bestAtStart = best;
+    else newRecordShown = true;      // so a big test score doesn't cut the voice off with "New highscore"
+    applyLevel(false);
+    tray = null;
+    deal([{ shape: piece, color: 5 }, { shape: 0, color: 2 }, { shape: 0, color: 3 }]);
+    tray[0] = { shape: piece, color: 5 };   // no gem on the test piece
+    testHint = hint;
+    boardCache = null; updateHud(); persist();
+    setTip(`Drop it on the glow → ${label}`); setTimeout(() => setTip(''), 4000);
+  }
   document.body.appendChild(bar);
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
@@ -686,6 +747,8 @@ if (/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) || new URLSearc
     } else if (b.dataset.dev === 'nextday') {
       const day = rw.nextDayForTest(); refreshShop(); refreshBadges(); sfx.click();
       setTip(`Next day: Day ${day} reward ready, spins and ads refilled`); setTimeout(() => setTip(''), 1800);
+    } else if (b.dataset.dev === 'voices') {
+      menu.classList.toggle('hidden');
     } else if (b.dataset.dev === 'fill') {
       if (over || stuck) return;
       if (tutorial) finishTutorial('');
@@ -1334,6 +1397,7 @@ function render(t, dt) {
   }
 
   if (tutorial === 1 && !drag && tray[0]) drawHand(t);
+  else if (testHint && !drag && tray[0]) drawHand(t, testHint);
 }
 
 // ---------- revolving light around the board ----------
@@ -1375,13 +1439,20 @@ function drawRimGlow(t, x, y, w, h, r, rim, heat) {
 }
 
 // tutorial hand: grabs the first piece and drags it to the gap
-function drawHand(t) {
+function drawHand(t, target = null) {
   const cyc = ((t - dealT0 - 600) % 2200) / 2200;
   if (t - dealT0 < 600) return;
   const piece = tray[0], s = shapeOf(piece);
   const o = trayOrigin(0, piece);
   const from = { x: o.x + s.cols * L.tCell / 2, y: o.y + s.rows * L.tCell / 2 };
-  const to = { x: L.ix + (N - 1) * L.cell, y: L.iy + (N - 0.5) * L.cell };
+  const to = target ? { x: L.ix + (target.c + s.cols / 2) * L.cell, y: L.iy + (target.r + s.rows / 2) * L.cell }
+    : { x: L.ix + (N - 1) * L.cell, y: L.iy + (N - 0.5) * L.cell };
+  if (target) { // steady pulsing glow over the exact cells the piece should cover
+    const pulse = 0.45 + 0.35 * Math.sin(t / 180);
+    g.save(); g.strokeStyle = `rgba(255,225,90,${pulse + 0.2})`; g.fillStyle = `rgba(255,225,90,${pulse * 0.35})`; g.lineWidth = 3;
+    for (const [r, c] of s.cells) { roundRect(g, L.ix + (target.c + c) * L.cell + 3, L.iy + (target.r + r) * L.cell + 3, L.cell - 6, L.cell - 6, L.cell * 0.18); g.fill(); g.stroke(); }
+    g.restore();
+  }
   let x = from.x, y = from.y, a = 1, press = 0, ghost = 0;
   if (cyc < 0.12) { a = cyc / 0.12; }
   else if (cyc < 0.22) { press = (cyc - 0.12) / 0.1; }
