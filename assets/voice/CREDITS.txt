@@ -1,0 +1,14 @@
+Voice callouts
+
+great, excellent, amazing, outstanding, phenomenal, superb, wow, insane,
+legendary, unreal, stunning, dazzling
+  "Positive Tone Man Says ..." / "Man Says ..." by floraphonic (www.floraphonic.com)
+  Source: https://pixabay.com/users/floraphonic-38928062/
+  License: Pixabay Content License (https://pixabay.com/service/license-summary/)
+
+level_up, new_highscore
+  Voiceover Pack by Kenney (www.kenney.nl)
+  Source: https://opengameart.org/content/voiceover-pack-40-lines
+  License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+
+All clips were trimmed, converted to mono 64 kbps MP3 and loudness-matched.

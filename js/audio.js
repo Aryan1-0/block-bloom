@@ -66,7 +66,39 @@ function pop(f, at = 0, vol = 0.16, dur = 0.14) {
 // major scale for rising combos
 const SCALE = [523.25, 587.33, 659.25, 698.46, 783.99, 880.0, 987.77, 1046.5, 1174.66, 1318.51, 1396.91, 1567.98, 1760.0];
 
-export function unlockAudio() { ac(); if (musicOn) startMusic(); }
+// ---------- voice callouts (recorded clips in assets/voice, decoded once, played through the sfx chain) ----------
+const VOICES = ['great', 'excellent', 'amazing', 'outstanding', 'phenomenal', 'superb', 'wow', 'insane', 'legendary', 'unreal', 'stunning', 'dazzling', 'level_up', 'new_highscore'];
+const voiceBuf = {};
+let voiceLoading = false, voiceSrc = null, voicePri = -1, voiceEnd = 0;
+function loadVoices() {
+  if (voiceLoading || !ctx) return;
+  voiceLoading = true;
+  VOICES.forEach((n) => fetch(`assets/voice/${n}.mp3`).then((r) => r.arrayBuffer())
+    .then((b) => new Promise((ok, no) => ctx.decodeAudioData(b, ok, no))).then((buf) => { voiceBuf[n] = buf; }).catch(() => {}));
+}
+// say(name, delay, priority): a bigger moment cuts off a smaller one; equal/smaller ones wait their turn or are skipped
+export function say(name, delay = 0, pri = 1) {
+  if (!sfxOn) return;
+  const a = ac(); if (!a) return;
+  loadVoices();
+  const buf = voiceBuf[name]; if (!buf) return;
+  const t = a.currentTime + delay;
+  if (voiceSrc && t < voiceEnd) {
+    if (pri <= voicePri) return;
+    try { voiceSrc.stop(t); } catch {}
+  }
+  const s = a.createBufferSource(); s.buffer = buf;
+  const g = a.createGain(); g.gain.value = 0.95;
+  const hp = a.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110; // keep the low end for the impacts
+  s.connect(hp).connect(g).connect(master);
+  const sv = a.createGain(); sv.gain.value = 0.12; g.connect(sv).connect(verb); // a touch of room so it sits in the mix
+  s.start(t);
+  voiceSrc = s; voicePri = pri; voiceEnd = t + buf.duration;
+  s.onended = () => { if (voiceSrc === s) { voiceSrc = null; voicePri = -1; } };
+  duck((delay + buf.duration) * 1000 + 250);
+}
+
+export function unlockAudio() { ac(); loadVoices(); if (musicOn) startMusic(); }
 export function setSoundEnabled(v) { sfxOn = v; }
 export function setMusicEnabled(v) { musicOn = v; if (v) { if (ctx) startMusic(); } else stopMusic(); }
 

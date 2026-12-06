@@ -1,7 +1,7 @@
 // Block Bloom — main game
 import { BLOCK_COLORS, UI, THEMES, blockSprite, roundRect, setTheme, themeColors } from './palette.js';
 import { SHAPES, randomPiece, difficulty } from './pieces.js';
-import { sfx, unlockAudio, setSoundEnabled, setMusicEnabled, setHaptics, buzz, duck } from './audio.js';
+import { sfx, unlockAudio, setSoundEnabled, setMusicEnabled, setHaptics, buzz, duck, say } from './audio.js';
 import { FX, drawGem, starPath } from './fx.js';
 import * as store from './storage.js';
 import * as rw from './rewards.js';
@@ -160,7 +160,7 @@ function applyLevel(announce) {
     b.className = 'levelup'; b.textContent = 'LEVEL ' + (l + 1);
     $('subhud').appendChild(b);
     setTimeout(() => b.remove(), 2300);
-    sfx.levelUp(l); buzz([20, 30, 40]);
+    sfx.levelUp(l); buzz([20, 30, 40]); say('level_up', 0.2, 7);
   }
 }
 // Level-up reward: comets burst out of the board's centre, each smashes a random block (worth points), freeing space
@@ -180,6 +180,7 @@ function levelBlast() {
   fx.sparkle(c.x, c.y, 18, cell * 0.7, '#FFF3B0', 520);
   fx.text(c.x, c.y - size * 0.05, { text: '+' + (n * PTS_BLAST).toLocaleString(), sub: 'LEVEL BLAST!', size: L.size * 0.11, level: 3, dur: 1.6 });
   flash(); shake = 10; sfx.whoosh(); buzz([30, 40, 60]); duck(1400);
+  say(milestone % 2 ? 'stunning' : 'dazzling', 0.35, 8);
   const tints = ['255,225,120', '140,230,255', '255,150,220'];
   let landed = 0;
   filled.slice(0, n).forEach((i, k) => {
@@ -301,8 +302,15 @@ function place(slot, r0, c0) {
     flyLineCoins(coins, rows, cols);
 
     // feedback
-    const level = perfect ? 3 : lines >= 4 ? 3 : lines === 3 ? 2 : lines === 2 ? 1 : combo >= 3 ? 1 : 0;
-    const praise = perfect ? 'PERFECT!' : lines >= 4 ? 'Unbelievable!' : lines === 3 ? 'Amazing!' : lines === 2 ? 'Great!' : combo >= 3 ? 'Excellent!' : combo === 2 ? 'Good!' : '';
+    // praise text and voice line match; the stronger of the line count and the combo streak wins
+    const byLines = lines >= 6 ? 5 : lines === 5 ? 4 : lines === 4 ? 3 : lines === 3 ? 2 : lines === 2 ? 1 : 0;
+    const byCombo = combo >= 10 ? 5 : combo >= 7 ? 4 : combo >= 5 ? 3 : combo >= 3 ? 2 : combo === 2 ? 1 : 0;
+    const tier = perfect ? 6 : Math.max(byLines, byCombo);
+    const LINE_CALL = ['', 'great', 'excellent', 'amazing', 'outstanding', 'phenomenal'];
+    const COMBO_CALL = ['', '', 'wow', 'superb', 'insane', 'legendary'];
+    const call = perfect ? 'unreal' : byCombo > byLines ? COMBO_CALL[byCombo] : LINE_CALL[byLines];
+    const level = tier >= 3 ? 3 : tier;
+    const praise = perfect ? 'PERFECT!' : byCombo > byLines && byCombo === 1 ? 'Good!' : call ? call[0].toUpperCase() + call.slice(1) + '!' : '';
     const c = view(L.bx + L.size / 2, L.by + L.size * 0.42);
     fx.text(c.x, c.y, { text: '+' + pts, sub: praise, combo: combo >= 2 ? combo : 0, size: L.size * 0.1, level });
     if (praise) {
@@ -312,6 +320,7 @@ function place(slot, r0, c0) {
     }
     sfx.clear(lines, combo);
     if (level >= 1) { setTimeout(() => sfx.praise(level), 140); duck(900); }
+    if (call) say(call, 0.22, tier);
     buzz(lines > 1 ? [25, 40, 35] : 30);
     shake = Math.min(16, 5 + lines * 3 + combo);
     if (level >= 2) flash();
@@ -826,7 +835,7 @@ function showGameOver() {
         const r = s.getBoundingClientRect(); fx.sparkle(r.left + r.width / 2, r.top + r.height / 2, 6, 14, '#FFF3B0', 220);
       }, 150 + i * 280));
       const after = 150 + starsN * 280;
-      if (record) setTimeout(() => { sfx.record(); duck(1500); fx.cannons(110); }, after);
+      if (record) setTimeout(() => { sfx.record(); duck(1500); fx.cannons(110); say('new_highscore', 0.3, 9); }, after);
       // gems earned this game tick up
       if (coinsThisGame > 0) setTimeout(() => {
         const ge = $('over-coins'), chip = $('over-coin-chip'), t1 = now(), d = Math.min(900, 200 + coinsThisGame * 40);
@@ -867,7 +876,7 @@ function newBest() {
   b.className = 'newbest'; b.textContent = 'NEW BEST!';
   $('subhud').appendChild(b);
   setTimeout(() => b.remove(), 2300);
-  sfx.record(); duck(1500); buzz([30, 50, 30, 50, 60]);
+  sfx.record(); duck(1500); buzz([30, 50, 30, 50, 60]); say('new_highscore', 0.3, 9);
   const crown = document.querySelector('.hud .best'); crown.classList.remove('glow'); void crown.offsetWidth; crown.classList.add('glow');
   const r = crown.getBoundingClientRect();
   fx.confetti(r.left + 20, r.top + r.height / 2, 60, 650);
