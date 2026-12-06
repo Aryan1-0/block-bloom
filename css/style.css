@@ -49,6 +49,22 @@ body::before {
   mask-image: linear-gradient(180deg, #000, transparent 70%);
 }
 
+/* winter mode: falling snow behind the game (pure CSS, two drifting layers, cheap for the GPU) */
+.snow { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.snow::before, .snow::after { content: ""; position: absolute; left: -10%; width: 120%; top: -100%; height: 200%; will-change: transform;
+  background-image:
+    radial-gradient(circle, rgba(255,255,255,.95) 0 2.2px, transparent 3px),
+    radial-gradient(circle, rgba(255,255,255,.8) 0 1.6px, transparent 2.4px),
+    radial-gradient(circle, rgba(255,255,255,.9) 0 2.6px, transparent 3.4px),
+    radial-gradient(circle, rgba(255,255,255,.7) 0 1.3px, transparent 2px);
+  background-size: 120px 130px, 85px 95px, 170px 150px, 60px 70px;
+  background-position: 10px 20px, 70px 90px, 150px 40px, 30px 60px;
+  animation: snowfall 14s linear infinite; }
+.snow::after { opacity: .7; transform: scale(.7); background-size: 95px 105px, 70px 80px, 140px 125px, 50px 55px; animation-duration: 22s; animation-name: snowfall2; }
+@keyframes snowfall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-30px, 50%, 0); } }
+@keyframes snowfall2 { from { transform: translate3d(0, 0, 0) scale(.7); } to { transform: translate3d(25px, 50%, 0) scale(.7); } }
+@media (prefers-reduced-motion: reduce) { .snow::before, .snow::after { animation: none; } }
+
 #app {
   position: relative; z-index: 1;
   height: 100dvh; max-width: 560px; margin: 0 auto;

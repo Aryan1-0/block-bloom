@@ -53,10 +53,11 @@ export function randomPiece(d = 0) {
   return { shape: randomShape(d).id, color: 1 + Math.floor(Math.random() * 7) };
 }
 
-// Difficulty from score: flat easy until 500, gentle ramp to 700, then steadily harder to 2000, maxing at 4000.
+// Difficulty from score (10 per block, 100+ per line): easy until 5,000, gentle ramp to 10,000,
+// then steadily harder all the way to 200,000 where it maxes out.
 export function difficulty(score) {
-  if (score < 500) return 0;
-  if (score < 700) return 0.15 * (score - 500) / 200;
-  if (score < 2000) return 0.15 + 0.6 * (score - 700) / 1300;
-  return Math.min(1, 0.75 + 0.25 * (score - 2000) / 2000);
+  if (score < 5000) return 0;
+  if (score < 10000) return 0.15 * (score - 5000) / 5000;
+  if (score < 100000) return 0.15 + 0.55 * (score - 10000) / 90000;
+  return Math.min(1, 0.7 + 0.3 * (score - 100000) / 100000);
 }

@@ -132,11 +132,24 @@ function newTray() {
   return bestT;
 }
 
-// ---------- score levels (background color) ----------
-const LEVELS = [0, 100, 200, 300, 500, 700, 1000, 1500, 2000];
-let level = 0;
+// ---------- scoring ----------
+const PTS_CELL = 10;      // each block placed
+const PTS_PERFECT = 3000; // whole board cleared
+const PTS_BLAST = 50;     // each block a level blast destroys
+// lines cleared at once -> points (before the combo multiplier); big multi-line clears pay much more
+const LINE_PTS = [0, 100, 400, 1200, 2500, 4500, 7000];
+const linePts = (n) => n < LINE_PTS.length ? LINE_PTS[n] : LINE_PTS[LINE_PTS.length - 1] + (n - LINE_PTS.length + 1) * 3000;
+
+// ---------- score levels (background color) + level-up blasts ----------
+const LEVELS = [0, 2000, 5000, 10000, 20000, 35000, 55000, 80000, 110000];
+const BLAST_EVERY = 15000; // after the last level, a blast every 15,000 points
+let level = 0, milestone = 0;
 const levelFor = (s) => LEVELS.reduce((l, t, i) => (s >= t ? i : l), 0);
+const milestoneFor = (s) => { const top = LEVELS[LEVELS.length - 1]; return s < top ? levelFor(s) : LEVELS.length - 1 + Math.floor((s - top) / BLAST_EVERY); };
 function applyLevel(announce) {
+  const m = milestoneFor(score);
+  if (m > milestone && announce && !over && !stuck) { milestone = m; setTimeout(levelBlast, 700); }
+  else if (!announce) milestone = m;
   const l = levelFor(score);
   if (l === level && document.body.dataset.level === String(l)) return;
   const up = l > level;
@@ -149,6 +162,42 @@ function applyLevel(announce) {
     setTimeout(() => b.remove(), 2300);
     sfx.levelUp(l); buzz([20, 30, 40]);
   }
+}
+// Level-up reward: comets burst out of the board's centre, each smashes a random block (worth points), freeing space
+function levelBlast() {
+  if (over || stuck) return;
+  const filled = [];
+  for (let i = 0; i < N * N; i++) if (board[i]) filled.push(i);
+  if (!filled.length) return;
+  filled.sort(() => Math.random() - 0.5);
+  const n = Math.min(filled.length, 6 + Math.min(4, milestone));
+  const { ix, iy, cell, bx, by, size } = L;
+  const c = view(bx + size / 2, by + size / 2);
+  // charge-up: a bright core swells in the middle, then shoots
+  fx.glow(c.x, c.y, size * 0.75, 'rgba(255,240,170,0.8)', 1.1);
+  fx.ring(c.x, c.y, size * 0.8, 'rgba(255,255,255,0.95)', 14, 0.7);
+  fx.ring(c.x, c.y, size * 0.55, 'rgba(255,205,80,0.9)', 9, 0.55);
+  fx.sparkle(c.x, c.y, 18, cell * 0.7, '#FFF3B0', 520);
+  fx.text(c.x, c.y - size * 0.05, { text: '+' + (n * PTS_BLAST).toLocaleString(), sub: 'LEVEL BLAST!', size: L.size * 0.11, level: 3, dur: 1.6 });
+  flash(); shake = 10; sfx.whoosh(); buzz([30, 40, 60]); duck(1400);
+  const tints = ['255,225,120', '140,230,255', '255,150,220'];
+  let landed = 0;
+  filled.slice(0, n).forEach((i, k) => {
+    const r = Math.floor(i / N), col = i % N, q = view(ix + (col + 0.5) * cell, iy + (r + 0.5) * cell);
+    fx.comet(c.x, c.y, q.x, q.y, { delay: 0.25 + k * 0.09, dur: 0.5, color: tints[k % 3], size: cell * 0.26, onArrive: () => {
+      const color = BLOCK_COLORS[board[idx(r, col)]];
+      const got = clearCells([{ r, c: col, delay: 0 }], now());
+      if (got && color) {
+        score += got * PTS_BLAST;
+        fx.burst(q.x, q.y, color.base, 12, cell * 0.42, 600);
+        fx.ring(q.x, q.y, cell * 1.4, 'rgba(255,255,255,0.95)', 6, 0.35);
+        fx.sparkle(q.x, q.y, 6, cell * 0.45, '#FFFFFF', 300);
+        shake = Math.max(shake, 5); sfx.smash(); buzz(14);
+      }
+      if (++landed === n) { updateHud(); persist(); setTimeout(() => { if (!over) checkStuck(); }, 350); }
+      else updateHud();
+    } });
+  });
 }
 function deal(t) {
   tray = t.map((p) => (p && p.gem == null && !tutorial && Math.random() < GEM_CHANCE ? { ...p, gem: Math.floor(Math.random() * shapeOf(p).cells.length) } : p));
@@ -202,15 +251,15 @@ function finishTutorial(msg) {
 
 function persist() {
   if (over) { store.clearState(); return; }
-  store.saveState({ v: 1, n: N, board, tray, score, combo, sinceClear, bestAtStart, coinsThisGame, revivesUsed, gemCells: gemCells.reduce((a, v, i) => (v ? a.concat(i) : a), []) });
+  store.saveState({ v: 2, n: N, board, tray, score, combo, sinceClear, bestAtStart, coinsThisGame, revivesUsed, gemCells: gemCells.reduce((a, v, i) => (v ? a.concat(i) : a), []) });
 }
 function restore() {
   const s = store.loadState();
-  if (!s || s.v !== 1 || (s.n || 8) !== N || !Array.isArray(s.board) || s.board.length !== N * N) return false;
+  if (!s || (s.v !== 1 && s.v !== 2) || (s.n || 8) !== N || !Array.isArray(s.board) || s.board.length !== N * N) return false;
   board = s.board; tray = s.tray;
-  gemCells = new Array(N * N).fill(0); (s.gemCells || []).forEach((i) => { if (board[i]) gemCells[i] = 1; }); score = s.score | 0; combo = s.combo | 0; sinceClear = s.sinceClear | 0;
+  gemCells = new Array(N * N).fill(0); (s.gemCells || []).forEach((i) => { if (board[i]) gemCells[i] = 1; }); score = (s.score | 0) * (s.v === 1 ? 10 : 1); combo = s.combo | 0; sinceClear = s.sinceClear | 0;
   coinsThisGame = s.coinsThisGame | 0; revivesUsed = s.revivesUsed | 0;
-  bestAtStart = s.bestAtStart ?? best; over = false; dispScore = score;
+  bestAtStart = (s.bestAtStart ?? best) * (s.v === 1 && s.bestAtStart != null ? 10 : 1); over = false; dispScore = score;
   if (score > best) { best = score; store.saveBest(best); }
   applyLevel(false);
   if (!tray.some(Boolean)) deal(newTray());
@@ -232,7 +281,7 @@ function place(slot, r0, c0) {
   tray[slot] = null;
   { const pc = view(ix + (c0 + shape.cols / 2) * cell, iy + (r0 + shape.rows / 2) * cell);
     fx.sparkle(pc.x, pc.y, 4, cell * 0.35, BLOCK_COLORS[piece.color].light, 140); }
-  score += shape.cells.length;
+  score += shape.cells.length * PTS_CELL;
   sfx.place(shape.cells.length); buzz(12);
 
   const { rows, cols } = fullLines(board);
@@ -240,9 +289,9 @@ function place(slot, r0, c0) {
   if (lines > 0) {
     combo++; sinceClear = 0;
     clearLines(rows, cols, r0 + shape.rows / 2, c0 + shape.cols / 2, t);
-    let pts = lines * lines * 10 * Math.max(1, combo);
+    let pts = linePts(lines) * Math.max(1, combo);
     const perfect = board.every((v) => !v);
-    if (perfect) pts += 300;
+    if (perfect) pts += PTS_PERFECT;
     score += pts;
     stats.lines += lines; store.saveStats(stats);
 
@@ -283,7 +332,7 @@ function place(slot, r0, c0) {
     if (sinceClear >= 3 && combo > 0) { combo = 0; }
   }
 
-  [[500, 's500'], [1000, 's1000'], [2500, 's2500'], [5000, 's5000'], [10000, 's10000']].forEach(([s, id]) => { if (score >= s) rw.unlock(id); });
+  [[5000, 's500'], [10000, 's1000'], [25000, 's2500'], [50000, 's5000'], [100000, 's10000']].forEach(([s, id]) => { if (score >= s) rw.unlock(id); });
 
   if (score > best) {
     best = score; store.saveBest(best);
@@ -504,7 +553,7 @@ function runPowerFx(t) {
       if (!p.hit && ms >= 290) {
         p.hit = true;
         const k = idx(p.r, p.c), col = BLOCK_COLORS[board[k]] || BLOCK_COLORS[1];
-        score += clearCells([{ r: p.r, c: p.c, delay: 0 }], t);
+        score += clearCells([{ r: p.r, c: p.c, delay: 0 }], t) * PTS_CELL;
         const q = view(cx, cy);
         fx.burst(q.x, q.y, col.base, 14, cell * 0.45, 560);
         fx.ring(q.x, q.y, cell * 1.8, 'rgba(255,255,255,0.95)', 7, 0.4);
@@ -564,7 +613,7 @@ function runPowerFx(t) {
       if (!p.hit) {
         p.hit = true;
         const list = pwCells('bomb', p.r, p.c).map(([rr, cc]) => ({ r: rr, c: cc, delay: Math.hypot(rr - p.r, cc - p.c) * 45 }));
-        score += clearCells(list, t) * 2;
+        score += clearCells(list, t) * PTS_CELL * 2;
         const q = view(cx, cy);
         fx.glow(q.x, q.y, cell * 4.5, 'rgba(255,170,40,0.9)', 0.75);
         fx.ring(q.x, q.y, cell * 3.2, 'rgba(255,245,190,0.95)', 14, 0.45);
@@ -592,7 +641,7 @@ function runPowerFx(t) {
         while (p.next < N && x + S * 0.3 >= ix + (p.next + 0.5) * cell) {
           const c = p.next++, k2 = idx(p.r, c), col = BLOCK_COLORS[board[k2]];
           if (board[k2]) {
-            score += clearCells([{ r: p.r, c, delay: 0 }], t) * 2;
+            score += clearCells([{ r: p.r, c, delay: 0 }], t) * PTS_CELL * 2;
             const q = view(ix + (c + 0.5) * cell, cy);
             fx.burst(q.x, q.y, col.base, 7, cell * 0.35, 520); sfx.spinTick(0.6);
           }
@@ -1063,7 +1112,7 @@ function watchSpeed(ms) {
 }
 // the board frame, wells and empty slots never change between frames: draw them once
 function boardLayer(heat) {
-  const key = W + 'x' + H + '@' + dpr + '|' + heat + '|' + UI.board + UI.boardRim + UI.cellEmpty + UI.cellShade + UI.boardRimDark + UI.cellOutline + lite;
+  const key = W + 'x' + H + '@' + dpr + '|' + heat + '|' + UI.board + UI.boardRim + UI.cellEmpty + UI.cellShade + UI.boardRimDark + UI.cellOutline + lite + winterOn();
   if (boardCache && boardCache.key === key) return boardCache;
   const { bx, by, size, ix, iy, cell } = L, m = 60;
   const cv = document.createElement('canvas');
@@ -1091,8 +1140,37 @@ function boardLayer(heat) {
     roundRect(c2, x + cg, y + cg, cs, cs, cr); c2.fillStyle = UI.cellShade; c2.fill();
     roundRect(c2, x + cg, y + cg + cs * 0.08, cs, cs * 0.92, cr); c2.fillStyle = UI.cellEmpty; c2.fill();
   }
+  if (winterOn()) drawSnowCaps(c2, bx, by, size, rim, rr);
   boardCache.wells = cv2;
   return boardCache;
+}
+// soft snow resting on the top of the board frame, with a few icicles under it
+function drawSnowCaps(c, bx, by, size, rim, rr) {
+  const top = by - rim, x0 = bx - rim + rr * 0.6, x1 = bx + size + rim - rr * 0.6, w = x1 - x0;
+  let seed = 11; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  c.save();
+  c.beginPath(); c.moveTo(x0, top + rim * 0.9);
+  const bumps = Math.max(6, Math.round(w / (rim * 4)));
+  for (let i = 0; i <= bumps; i++) {
+    const x = x0 + (w * i) / bumps, h = rim * (1.5 + rnd() * 1.2);
+    c.quadraticCurveTo(x - w / bumps / 2, top - h, x, top + rim * 0.15);
+  }
+  c.lineTo(x1, top + rim * 1.2);
+  // drips hanging over the rim edge
+  for (let i = bumps; i >= 0; i--) { const x = x0 + (w * i) / bumps; c.quadraticCurveTo(x + w / bumps / 2, top + rim * (1.5 + rnd() * 1.1), x, top + rim * 1.2); }
+  c.closePath();
+  c.shadowColor = 'rgba(10,30,90,0.45)'; c.shadowBlur = 4; c.shadowOffsetY = 2;
+  const sg = c.createLinearGradient(0, top - rim * 2, 0, top + rim * 2); sg.addColorStop(0, '#FFFFFF'); sg.addColorStop(1, '#D6E8FF');
+  c.fillStyle = sg; c.fill();
+  c.shadowColor = 'transparent';
+  // icicles along the bottom edge
+  const yb = by + size + rim;
+  for (let i = 0; i < 9; i++) {
+    const x = bx + size * (0.06 + i * 0.11 + rnd() * 0.04), len = rim * (1.2 + rnd() * 2.2), wd = rim * (0.5 + rnd() * 0.4);
+    const ig = c.createLinearGradient(0, yb, 0, yb + len); ig.addColorStop(0, 'rgba(235,248,255,0.95)'); ig.addColorStop(1, 'rgba(170,215,255,0.25)');
+    c.beginPath(); c.moveTo(x - wd, yb - 1); c.lineTo(x + wd, yb - 1); c.lineTo(x, yb + len); c.closePath(); c.fillStyle = ig; c.fill();
+  }
+  c.restore();
 }
 function render(t, dt) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1317,7 +1395,12 @@ function applySettings() {
   $('opt-sound').checked = settings.sound;
   $('opt-music').checked = settings.music;
   $('opt-haptics').checked = settings.haptics;
+  $('opt-winter').checked = winterOn();
+  $('snow').classList.toggle('hidden', !winterOn());
+  boardCache = null;
 }
+// winter mode: on by default from December to February, and the player can switch it on or off any time
+function winterOn() { if (typeof settings.winter === 'boolean') return settings.winter; const m = new Date().getMonth(); return m === 11 || m <= 1; }
 function renderThemes() {
   const R = rw.rewards();
   const wrap = $('themes'); if (!wrap) return;
@@ -1395,6 +1478,7 @@ $('grid-plus').addEventListener('click', () => setGrid(N + 1));
 
 $('opt-sound').addEventListener('change', (e) => { settings.sound = e.target.checked; store.saveSettings(settings); applySettings(); sfx.click(); });
 $('opt-music').addEventListener('change', (e) => { settings.music = e.target.checked; store.saveSettings(settings); unlockAudio(); applySettings(); });
+$('opt-winter').addEventListener('change', (e) => { settings.winter = e.target.checked; store.saveSettings(settings); applySettings(); sfx.click(); });
 $('opt-haptics').addEventListener('change', (e) => { settings.haptics = e.target.checked; store.saveSettings(settings); applySettings(); buzz(20); });
 $('btn-restart').addEventListener('click', () => {
   sfx.click(); hide('settings');
@@ -1425,6 +1509,8 @@ window.addEventListener('pointerdown', () => unlockAudio(), { once: true });
 (async function boot() {
   applySettings();
   best = await store.loadBest();
+  // scores became 10x bigger: scale an old best once so it stays meaningful
+  try { if (!localStorage.getItem('blockbloom.score10')) { if (best) { best *= 10; store.saveBest(best); } localStorage.setItem('blockbloom.score10', '1'); } } catch {}
   const R = await rw.initRewards((a) => toast(a));
   setTheme(R.theme);
   initShop({

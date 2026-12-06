@@ -100,7 +100,7 @@ const FLY = 0.62; // seconds for a coin/gem to travel to the counter
 export class FX {
   constructor(canvas, font) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.font = font;
-    this.parts = []; this.rings = []; this.beams = []; this.gems = []; this.texts = []; this.glows = [];
+    this.parts = []; this.rings = []; this.beams = []; this.gems = []; this.texts = []; this.glows = []; this.comets = [];
     this.time = 0; this.lite = false; this.idle = false;
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -184,6 +184,12 @@ export class FX {
     this.gems.push({ x: x0, y: y0, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 120, x1, y1, t: -delay, size, rot: rand(-0.6, 0.6), onArrive, phase: 0, trail: [], kind });
   }
 
+  // glowing comet that arcs from (x0,y0) to (x1,y1), leaving a sparkling tail; onArrive fires on impact
+  comet(x0, y0, x1, y1, { delay = 0, dur = 0.5, color = '255,225,120', size = 16, onArrive } = {}) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    this.comets.push({ x0, y0, x1, y1, t: -delay, dur, color, size, onArrive, bend: side * rand(0.25, 0.45), sp: 0 });
+  }
+
   // praise text. level 0..3 controls size + glow
   text(x, y, { text, sub = '', color = '#FFFFFF', size = 40, level = 0, combo = 0, delay = 0, dur = 1.2 }) {
     this.texts.push({ x, y, text, sub, color, size, level, combo, t: -delay, dur });
@@ -194,7 +200,7 @@ export class FX {
     const g = this.g;
     this.time += dt;
     // nothing on screen: skip clearing the full-screen canvas every frame
-    const empty = !(this.parts.length || this.rings.length || this.beams.length || this.gems.length || this.texts.length || this.glows.length);
+    const empty = !(this.comets.length || this.parts.length || this.rings.length || this.beams.length || this.gems.length || this.texts.length || this.glows.length);
     if (empty && this.idle) return;
     this.idle = empty;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -264,6 +270,30 @@ export class FX {
         g.fillStyle = 'rgba(255,255,255,0.45)'; g.fillRect(-p.size / 2 + p.size * 0.15, -p.size / 2 + p.size * 0.15, p.size * 0.4, p.size * 0.18);
       }
       g.restore();
+      return true;
+    });
+
+    // comets (level blast)
+    this.comets = this.comets.filter((m) => {
+      m.t += dt; if (m.t < 0) return true;
+      const k = Math.min(1, m.t / m.dur);
+      const dx = m.x1 - m.x0, dy = m.y1 - m.y0, nx = -dy, ny = dx; // bend sideways for a curved flight
+      const at = (kk) => { const e = easeInOut(Math.max(0, kk)), b = Math.sin(Math.PI * e) * m.bend; return [m.x0 + dx * e + nx * b, m.y0 + dy * e + ny * b]; };
+      const [x, y] = at(k);
+      g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
+      const segs = this.lite ? 4 : 8; let prev = [x, y];
+      for (let i = 1; i <= segs; i++) {
+        const pt = at(k - i * 0.03), q = 1 - i / (segs + 1);
+        g.strokeStyle = `rgba(${m.color},${q * 0.85})`; g.lineWidth = m.size * 0.9 * q;
+        g.beginPath(); g.moveTo(prev[0], prev[1]); g.lineTo(pt[0], pt[1]); g.stroke(); prev = pt;
+      }
+      const s = m.size * (1.6 + 0.25 * Math.sin(m.t * 40));
+      g.drawImage(glowSprite(m.color), x - s * 1.6, y - s * 1.6, s * 3.2, s * 3.2);
+      g.fillStyle = '#FFFFFF'; starPath(g, x, y, m.size * 0.75, 0.4, 4, m.t * 8); g.fill();
+      g.restore();
+      // sparkles shed along the way
+      m.sp += dt; if (m.sp > (this.lite ? 0.06 : 0.03)) { m.sp = 0; this.parts.push({ kind: 'star', x, y, vx: rand(-40, 40), vy: rand(-40, 40), g: 0, drag: 3, life: 0.7, decay: rand(1.8, 2.6), size: m.size * rand(0.35, 0.6), color: `rgb(${m.color})`, rot: rand(0, 6), vr: rand(-4, 4) }); }
+      if (k >= 1) { m.onArrive && m.onArrive(x, y); return false; }
       return true;
     });
 
